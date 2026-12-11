@@ -158,11 +158,11 @@ public final class MinuteRushMod implements ModInitializer {
 				if (heldBefore.is(Items.LEAD) && entity instanceof Leashable leashable
 						&& leashable.getLeashHolder() != serverPlayer) {
 					// Leashing a mob has no vanilla stat (tying to a fence does).
-					recordSuccessfulLeash(serverPlayer, leashable);
+					recordSuccessfulLeash(serverPlayer, hand, leashable, heldBefore);
 				}
 				if ("cow".equals(entityId)
 						&& heldBefore.is(Items.BUCKET)) {
-					recordSuccessfulMilking(serverPlayer, hand, entity, "use:milk-cow");
+					recordSuccessfulMilking(serverPlayer, hand, heldBefore, "use:milk-cow");
 				}
 				game.entityUsed(serverPlayer, entity instanceof ServerPlayer ? "player" : entityId);
 			}
@@ -438,19 +438,41 @@ public final class MinuteRushMod implements ModInitializer {
 		});
 	}
 
-	private static void recordSuccessfulLeash(ServerPlayer player, Leashable leashable) {
+	/**
+	 * Records "use:lead" once vanilla has leashed the mob to the player. A lead leaving the player's hand also
+	 * counts, in case the leash holder is not visible yet at the end of the tick (#34).
+	 */
+	private static void recordSuccessfulLeash(ServerPlayer player, InteractionHand hand, Leashable leashable,
+			ItemStack heldBefore) {
 		AFTER_INTERACTION.add(() -> {
-			if (game != null && leashable.getLeashHolder() == player) {
+			if (game == null) {
+				return;
+			}
+			ItemStack heldAfter = player.getItemInHand(hand);
+			boolean leadSpent = !heldAfter.is(Items.LEAD) || heldAfter.getCount() < heldBefore.getCount();
+			if (leashable.getLeashHolder() == player || (leadSpent && leashable.isLeashed())) {
 				EntityTaskProgress.record(player.getUUID(), "use:lead");
 			}
 		});
 	}
 
+	/**
+	 * Records the milking once vanilla has filled a bucket. With a stack of buckets the milk bucket goes into the
+	 * inventory and the hand keeps the remaining empty buckets, so a milk bucket appearing anywhere counts, as
+	 * does the hand's bucket stack shrinking (#32).
+	 */
 	private static void recordSuccessfulMilking(ServerPlayer player, InteractionHand hand,
-			Entity entity, String event) {
+			ItemStack heldBefore, String event) {
+		int milkBefore = player.getInventory().countItem(Items.MILK_BUCKET);
 		AFTER_INTERACTION.add(() -> {
-			if (game != null && entity.isAlive()
-					&& player.getItemInHand(hand).is(Items.MILK_BUCKET)) {
+			if (game == null) {
+				return;
+			}
+			ItemStack heldAfter = player.getItemInHand(hand);
+			boolean filled = heldAfter.is(Items.MILK_BUCKET)
+				|| player.getInventory().countItem(Items.MILK_BUCKET) > milkBefore
+				|| (heldAfter.is(Items.BUCKET) && heldAfter.getCount() < heldBefore.getCount());
+			if (filled) {
 				EntityTaskProgress.record(player.getUUID(), event);
 			}
 		});

@@ -36,4 +36,14 @@ class InteractionTaskTest {
 		assertFalse(new InteractionTask(InteractionTask.Kind.MOB, "any-mob", 1).countsStandingOn());
 		assertFalse(new InteractionTask(InteractionTask.Kind.PLAYER, "player", 1).countsStandingOn());
 	}
+
+	@Test
+	void pressurePlateTaskAcceptsEveryPlateButNotTheBlockUnderIt() {
+		InteractionTask task = new InteractionTask(InteractionTask.Kind.BLOCK, "pressure_plate", 1);
+		assertTrue(task.accepts("oak_pressure_plate"));
+		assertTrue(task.accepts("stone_pressure_plate"));
+		assertTrue(task.accepts("light_weighted_pressure_plate"));
+		assertFalse(task.accepts("grass_block"));
+		assertFalse(task.accepts("air"));
+	}
 }

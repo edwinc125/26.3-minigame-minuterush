@@ -43,7 +43,6 @@ public final class MinuteRushGame {
 		new com.edwinc125.minuterush.task.DifficultyProgress();
 	/** Ticks since the first round of the match started; drives progressive difficulty. */
 	private long matchTicks;
-	private final Map<UUID, String> previousStandingBlocks = new HashMap<>();
 	private final Random random = new Random();
 	private final SkipVote skipVote = new SkipVote();
 	private final ResetVote resetVote = new ResetVote();
@@ -583,9 +582,6 @@ public final class MinuteRushGame {
 			task.begin(player);
 			taskStarted.add(player.getUUID());
 		}
-		for (ServerPlayer player : activePlayers()) {
-			previousStandingBlocks.put(player.getUUID(), standingBlock(player));
-		}
 		ScoreboardDisplay.refresh(server, this);
 		updatePresentation();
 	}
@@ -597,6 +593,7 @@ public final class MinuteRushGame {
 			if (testTask instanceof com.edwinc125.minuterush.task.DeathTask) {
 				arena.enableKeepInventory(config.keepInventoryGraceSeconds());
 			}
+			trackStandingBlock(testPlayer);
 		}
 		if (testPlayer != null && testTask != null && testTask.isComplete(testPlayer)) {
 			advanceTestTask();
@@ -673,32 +670,56 @@ public final class MinuteRushGame {
 	}
 
 	public void blockUsed(ServerPlayer player, net.minecraft.core.BlockPos pos) {
-		if (state == MatchState.ROUND_ACTIVE && task instanceof com.edwinc125.minuterush.task.InteractionTask interaction) {
-			String block = BuiltInRegistries.BLOCK.getKey(player.level().getBlockState(pos).getBlock()).getPath();
-			interaction.record(player, block);
+		String block = BuiltInRegistries.BLOCK.getKey(player.level().getBlockState(pos).getBlock()).getPath();
+		for (com.edwinc125.minuterush.task.InteractionTask interaction : interactionTasks(player)) {
+			if (!interaction.countsStandingOn()) {
+				interaction.record(player, block);
+			}
 		}
 	}
 
+	/**
+	 * Completes "Step on a pressure plate" while the player stands on one. A pressure plate has no collision, so the
+	 * player's feet are inside the plate's block and {@code getOnPos()} is the block under it; both are checked.
+	 * No step-off is needed, so a player already standing on a plate when the task starts completes it (#29).
+	 */
 	private void trackStandingBlock(ServerPlayer player) {
-		String current = standingBlock(player);
-		String previous = previousStandingBlocks.put(player.getUUID(), current);
-		if (state == MatchState.ROUND_ACTIVE
-				&& task instanceof com.edwinc125.minuterush.task.InteractionTask interaction
-				&& interaction.countsStandingOn()
-				&& interaction.accepts(current)
-				&& (previous == null || !interaction.accepts(previous))) {
-			interaction.record(player, current);
+		for (com.edwinc125.minuterush.task.InteractionTask interaction : interactionTasks(player)) {
+			if (!interaction.countsStandingOn()) {
+				continue;
+			}
+			for (net.minecraft.core.BlockPos pos : List.of(player.blockPosition(), player.getOnPos())) {
+				String block = BuiltInRegistries.BLOCK.getKey(player.level().getBlockState(pos).getBlock()).getPath();
+				if (interaction.accepts(block)) {
+					interaction.record(player, block);
+					break;
+				}
+			}
 		}
-	}
-
-	private static String standingBlock(ServerPlayer player) {
-		return BuiltInRegistries.BLOCK.getKey(player.level().getBlockState(player.getOnPos()).getBlock()).getPath();
 	}
 
 	public void entityUsed(ServerPlayer player, String target) {
-		if (state == MatchState.ROUND_ACTIVE && task instanceof com.edwinc125.minuterush.task.InteractionTask interaction) {
-			interaction.record(player, target);
+		for (com.edwinc125.minuterush.task.InteractionTask interaction : interactionTasks(player)) {
+			if (!interaction.countsStandingOn()) {
+				interaction.record(player, target);
+			}
 		}
+	}
+
+	/**
+	 * The interaction tasks the player is working on: the round's task during a round, and the player's category
+	 * test task, so interaction tasks such as "Open a chest" also complete in test mode (#35).
+	 */
+	private List<com.edwinc125.minuterush.task.InteractionTask> interactionTasks(ServerPlayer player) {
+		List<com.edwinc125.minuterush.task.InteractionTask> tasks = new java.util.ArrayList<>(2);
+		if (state == MatchState.ROUND_ACTIVE && task instanceof com.edwinc125.minuterush.task.InteractionTask interaction) {
+			tasks.add(interaction);
+		}
+		if (isCategoryTest(player) && testTask instanceof com.edwinc125.minuterush.task.InteractionTask interaction
+				&& !tasks.contains(interaction)) {
+			tasks.add(interaction);
+		}
+		return tasks;
 	}
 
 	private void title(String title, String subtitle) {
