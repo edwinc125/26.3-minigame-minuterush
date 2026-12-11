@@ -98,4 +98,14 @@ class SkipVoteTest {
 	void emptyElectorateNeverPasses() {
 		assertFalse(new SkipVote().passes(List.of()));
 	}
+
+	@Test
+	void cooldownLastsTenSecondsAfterAnnouncement() {
+		assertEquals(10, SkipVote.cooldownSecondsLeft(0));
+		assertEquals(10, SkipVote.cooldownSecondsLeft(1));
+		assertEquals(9, SkipVote.cooldownSecondsLeft(20));
+		assertEquals(1, SkipVote.cooldownSecondsLeft(199));
+		assertEquals(0, SkipVote.cooldownSecondsLeft(200));
+		assertEquals(0, SkipVote.cooldownSecondsLeft(1200));
+	}
 }
