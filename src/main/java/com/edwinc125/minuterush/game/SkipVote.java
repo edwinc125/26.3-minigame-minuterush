@@ -9,6 +9,15 @@ import java.util.UUID;
 final class SkipVote {
 	enum Result { ACCEPTED, PASSED, ALREADY_VOTED, NOT_ELIGIBLE }
 
+	/** Ticks after a task is announced before anyone may vote to skip it, so a task can't be spam-skipped. */
+	static final int COOLDOWN_TICKS = 10 * 20;
+
+	/** Whole seconds left before voting opens, rounded up; 0 once the cooldown is over. */
+	static int cooldownSecondsLeft(int ticksSinceAnnounced) {
+		int left = COOLDOWN_TICKS - ticksSinceAnnounced;
+		return left <= 0 ? 0 : (left + 19) / 20;
+	}
+
 	private final Set<UUID> votes = new HashSet<>();
 
 	static int required(int eligibleCount) {

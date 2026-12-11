@@ -61,6 +61,8 @@ public final class MinuteRushGame {
 	private int testIndex;
 	private MinuteRushTask testTask;
 	private int ticksRemaining;
+	/** Ticks since the current task was announced; gates the vote-skip cooldown. */
+	private int ticksSinceTaskAnnounced;
 	private int countdownTicks;
 	private int intermissionTicks;
 	/** Seconds players stay in the arena after the match is won, before being sent back to the lobby. */
@@ -312,6 +314,7 @@ public final class MinuteRushGame {
 		if (task instanceof com.edwinc125.minuterush.task.DeathTask) {
 			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
 		}
+		ticksSinceTaskAnnounced++;
 		if (--ticksRemaining <= 0) {
 			server.getPlayerList().broadcastSystemMessage(Component.literal("Time's up! The round is skipped."), false);
 			beginIntermission("No one completed the task! Skipping...");
@@ -440,6 +443,10 @@ public final class MinuteRushGame {
 	public String voteSkip(ServerPlayer player) {
 		if (state != MatchState.ROUND_ACTIVE) {
 			return "There is no active task to vote on.";
+		}
+		int cooldown = SkipVote.cooldownSecondsLeft(ticksSinceTaskAnnounced);
+		if (cooldown > 0) {
+			return "Vote skip opens " + cooldown + (cooldown == 1 ? " second" : " seconds") + ". Give the task a chance first!";
 		}
 
 		List<UUID> eligible = eligibleVoters();
@@ -575,6 +582,7 @@ public final class MinuteRushGame {
 		taskStarted.clear();
 
 		ticksRemaining = config.roundDurationSeconds() * 20;
+		ticksSinceTaskAnnounced = 0;
 		server.getPlayerList().broadcastSystemMessage(Component.literal("New round: " + task.description() + " ")
 			.append(voteSkipButton()), false);
 		title("NEW TASK", task.description());
