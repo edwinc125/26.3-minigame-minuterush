@@ -32,7 +32,7 @@ class ConfigBookTest {
 	void offersEveryChoiceFromTheProposal() {
 		List<String> commands = runCommands(ConfigBook.pages(MinuteRushConfig.DEFAULT, false));
 		for (String args : List.of("difficulty easy", "difficulty medium", "difficulty hard", "pvp off",
-				"comeback off", "score 6", "score 8", "score 12", "score 15", "duration 30", "duration 45", "duration 90")) {
+				"comeback off", "double-points off", "score 6", "score 8", "score 12", "score 15", "duration 30", "duration 45", "duration 90")) {
 			assertTrue(commands.contains(ConfigBook.command(args)), args + " missing from " + commands);
 		}
 	}
@@ -41,7 +41,7 @@ class ConfigBookTest {
 	void currentValuesAreMarkedAndNotClickable() {
 		// Defaults: progressive, PvP on, comeback help on, 10 points, 60 seconds.
 		List<String> commands = runCommands(ConfigBook.pages(MinuteRushConfig.DEFAULT, false));
-		for (String args : List.of("difficulty progressive", "pvp on", "comeback on", "score 10",
+		for (String args : List.of("difficulty progressive", "pvp on", "comeback on", "double-points on", "score 10",
 				"duration 60")) {
 			assertFalse(commands.contains(ConfigBook.command(args)), args + " is already selected");
 		}
@@ -62,6 +62,15 @@ class ConfigBookTest {
 	}
 
 	@Test
+	void summarizesTheBonuses() {
+		assertEquals("All on", ConfigBook.bonusesSummary(MinuteRushConfig.DEFAULT));
+		assertEquals("Comeback", ConfigBook.bonusesSummary(MinuteRushConfig.DEFAULT.withDoublePoints(false)));
+		assertEquals("Double points", ConfigBook.bonusesSummary(MinuteRushConfig.DEFAULT.withComeback(false)));
+		assertEquals("Off", ConfigBook.bonusesSummary(MinuteRushConfig.DEFAULT.withComeback(false)
+			.withDoublePoints(false)));
+	}
+
+	@Test
 	void lockedBookHasNoSettingButtons() {
 		List<Component> pages = ConfigBook.pages(MinuteRushConfig.DEFAULT.withDifficulty(MatchDifficulty.HARD), true);
 		assertEquals(List.of(), runCommands(pages));
@@ -74,7 +83,7 @@ class ConfigBookTest {
 		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
 		MinuteRushCommands.register(dispatcher, () -> null);
 		MinuteRushConfig config = MinuteRushConfig.DEFAULT.withPvp(false).withComeback(false)
-			.withDifficulty(MatchDifficulty.EASY);
+			.withDoublePoints(false).withDifficulty(MatchDifficulty.EASY);
 		List<Component> pages = ConfigBook.pages(config, false);
 		List<String> commands = new ArrayList<>(runCommands(pages));
 		commands.addAll(dialogCommands(pages, "25"));
