@@ -10,11 +10,12 @@ Minute Rush is a Fabric 26.3 minigame. Everyone receives the same randomly selec
 
 Anyone can use:
 
-- `/minute-rush config` - open the settings book: difficulty, PvP, points to win and time per round
+- `/minute-rush config` - open the settings book: difficulty, PvP, points to win, time per round and comeback help
 - `/minute-rush config score <value>` - set the points needed to win
 - `/minute-rush config duration <seconds>` - set the time per round
 - `/minute-rush config difficulty <easy|medium|hard|progressive>` - set the match difficulty
 - `/minute-rush config pvp <on|off>` - on: players can hurt each other all match; off: only during tasks that target another player
+- `/minute-rush config comeback <on|off>` - turn comeback help on or off (see below)
 - `/minute-rush status` - inspect match state
 - `/minute-rush reset` - vote to reset the match; all connected match participants must agree. Operators reset immediately
 - `/voteskip` - vote to skip the current round
@@ -31,7 +32,7 @@ Operators can also use:
 - `/minute-rush test <basic|movement|crafting|combat|interactive|death|quickfire|maths>` - cycle through a task category
 - `/minute-rush test skip` - skip the current category-test task
 
-The task catalog covers placing, collecting, mining, jumping, traveling, sprinting, swimming, walking, repeated jumps, hold-item actions, player interaction, mob interaction, and interactable-block interaction. Reach-Y tasks require entering the exact target Y level (the floored player coordinate); players already at that level must leave and re-enter it. Completed task IDs are excluded for the match, and skipped or timed-out tasks wait for five other tasks before returning. If the possible task pool is exhausted, the game first relaxes the cooldown for uncompleted tasks; only when all possible tasks are completed can completed tasks repeat. Singleplayer deliberately excludes the player-player task because it has no second participant; the other task families use the same round lifecycle as multiplayer. Placement tasks no longer require coordinates: place the requested block anywhere, and the game detects the placement from your item-use stat. Tasks use per-player baselines so pre-existing inventory/stat progress does not falsely complete a round. Settings default to progressive difficulty, PvP on, 10 points and 60 seconds, and can be changed from the settings book or the config commands.
+The task catalog covers placing, collecting, mining, jumping, traveling, sprinting, swimming, walking, repeated jumps, hold-item actions, player interaction, mob interaction, and interactable-block interaction. Reach-Y tasks require entering the exact target Y level (the floored player coordinate); players already at that level must leave and re-enter it. Completed task IDs are excluded for the match, and skipped or timed-out tasks wait for five other tasks before returning. If the possible task pool is exhausted, the game first relaxes the cooldown for uncompleted tasks; only when all possible tasks are completed can completed tasks repeat. Singleplayer deliberately excludes the player-player task because it has no second participant; the other task families use the same round lifecycle as multiplayer. Placement tasks no longer require coordinates: place the requested block anywhere, and the game detects the placement from your item-use stat. Tasks use per-player baselines so pre-existing inventory/stat progress does not falsely complete a round. Settings default to progressive difficulty, PvP on, comeback help on, 10 points and 60 seconds, and can be changed from the settings book or the config commands.
 
 If all match participants disconnect, the match and world ticks pause until a participant rejoins. Scores, task progress and inventory are retained; spectators cannot keep a match running by themselves. This pause does not persist the match across a server shutdown or crash.
 
@@ -56,6 +57,14 @@ The match difficulty (`/minute-rush config difficulty <mode>`, default `progress
 `progressive` plays as `easy` for 5 minutes or 3N completed tasks, then `medium` for 7 minutes or 4N completed tasks (whichever comes first each time), then `hard` for the rest of the match. In every mode tasks are Simple or Easy only for 5 minutes or until 3N have been completed (whichever comes first), so players can gather resources first. A task counts as completed when someone finishes its round; rounds that time out or are skipped don't count. N is the number of players in the match: spectators are not counted, but players who disconnect and can still rejoin are. If a tier has no task possible in the arena, the other tiers share its chance.
 
 The match difficulty also sets the Minecraft difficulty: `easy` plays on Easy, `medium` on Normal and `hard` on Hard, and `progressive` moves from Easy to Normal to Hard with its phases. Whatever the mode, the game stays on Easy while tasks are limited to Simple and Easy (the first 5 minutes or 3N completed tasks), including the arena wait and countdown. The difficulty only changes when a new task starts. The lobby is always on Peaceful: the server switches to it when it starts and again when each match ends.
+
+## Scoring extras
+
+Only the first player to finish a task scores. On top of that:
+
+- **Double point rounds.** About 15% of rounds with an Easy, Medium or Hard task are worth 2 points. Simple tasks never are. The round is announced as DOUBLE POINTS in chat and on the title, and the bossbar turns yellow with a "2× POINTS" prefix.
+- **Comeback help** (settings book, on by default). At the start of each round, if the player(s) in last place are 3 or more points behind the next-lowest score, they get Speed I and Haste I for that round and score 2 points if they win it. Players tied for last all get it. Everyone in the match counts, including players who are briefly disconnected; it never applies in a one-player match. Double points from a double point round and from comeback help don't stack: a win is worth at most 2 points.
+- **Win streaks.** From 3 round wins in a row, the streak is announced after each win, and when another player wins a round, the end of the streak is announced too. Rounds that time out or are skipped don't break a streak. With PvP on, the player on the streak glows until someone else wins a round. keepInventory is not turned on for this, so hunting the leader costs them their items.
 
 Every round begins with a short countdown. The task is shown in colored chat/title text, and the round winner and score are shown the same way without title fade-in. A sidebar scoreboard displays the current task, seconds remaining, and each player's match score. A bossbar mirrors the current task and timer. New rounds, countdowns, round wins, match wins, and timeouts provide sound feedback. Mob tasks accept either right-click/use or left-click/attack; the wording says "Use or hit any mob" to make that behavior explicit. `/minute-rush solo-start` uses this same countdown, task announcement, timeout, scoring, and reset lifecycle; it only relaxes the normal two-player start requirement.
 

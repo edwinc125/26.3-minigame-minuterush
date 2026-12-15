@@ -70,7 +70,12 @@ public final class MinuteRushCommands {
 					.then(withBook(Commands.literal("on"), (context, book) -> change(context.getSource(),
 						gameSupplier, book, "PvP", "on", game -> game.setPvp(true))))
 					.then(withBook(Commands.literal("off"), (context, book) -> change(context.getSource(),
-						gameSupplier, book, "PvP", "off", game -> game.setPvp(false))))))
+						gameSupplier, book, "PvP", "off", game -> game.setPvp(false)))))
+				.then(Commands.literal("comeback")
+					.then(withBook(Commands.literal("on"), (context, book) -> change(context.getSource(),
+						gameSupplier, book, "comeback help", "on", game -> game.setComeback(true))))
+					.then(withBook(Commands.literal("off"), (context, book) -> change(context.getSource(),
+						gameSupplier, book, "comeback help", "off", game -> game.setComeback(false))))))
 			.then(Commands.literal("status")
 				.executes(context -> status(context.getSource(), gameSupplier))));
 		dispatcher.register(Commands.literal("voteskip")

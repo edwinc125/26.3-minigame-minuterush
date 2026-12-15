@@ -1,6 +1,7 @@
 package com.edwinc125.minuterush.command;
 
 import com.edwinc125.minuterush.config.MinuteRushConfig;
+import com.edwinc125.minuterush.game.Comeback;
 import com.edwinc125.minuterush.task.MatchDifficulty;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.JsonOps;
@@ -48,6 +49,7 @@ public final class ConfigBook {
 	private static final int PVP_PAGE = 3;
 	private static final int POINTS_PAGE = 4;
 	private static final int TIME_PAGE = 5;
+	private static final int COMEBACK_PAGE = 6;
 
 	private ConfigBook() {}
 
@@ -69,21 +71,22 @@ public final class ConfigBook {
 	/** @param locked the viewer cannot change settings right now (a match is running) */
 	static List<Component> pages(MinuteRushConfig config, boolean locked) {
 		return List.of(overview(config, locked), difficultyPage(config, locked), pvpPage(config, locked),
-			pointsPage(config, locked), timePage(config, locked));
+			pointsPage(config, locked), timePage(config, locked), comebackPage(config, locked));
 	}
 
 	private static Component overview(MinuteRushConfig config, boolean locked) {
 		MutableComponent page = Component.empty()
-			.append(Component.literal("Minute Rush\n").withStyle(ChatFormatting.BOLD))
-			.append(Component.literal("Match settings\n\n").withStyle(ChatFormatting.DARK_GRAY))
+			// A page holds 14 lines: with five settings there is no room for a subtitle or a gap above the hint.
+			.append(Component.literal("Minute Rush\n\n").withStyle(ChatFormatting.BOLD))
 			.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
 			.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
 			.append(summary("Points to win", String.valueOf(config.targetScore()), POINTS_PAGE))
-			.append(summary("Time per round", config.roundDurationSeconds() + "s", TIME_PAGE));
+			.append(summary("Time per round", config.roundDurationSeconds() + "s", TIME_PAGE))
+			.append(summary("Comeback help", config.comeback() ? "On" : "Off", COMEBACK_PAGE));
 		if (locked) {
-			page.append(Component.literal("\nLocked during a match.").withStyle(ChatFormatting.DARK_RED));
+			page.append(Component.literal("Locked during a match.").withStyle(ChatFormatting.DARK_RED));
 		} else {
-			page.append(Component.literal("\nClick a setting to change it.").withStyle(ChatFormatting.DARK_GRAY));
+			page.append(Component.literal("Click a setting to change it.").withStyle(ChatFormatting.DARK_GRAY));
 		}
 		return page;
 	}
@@ -143,6 +146,17 @@ public final class ConfigBook {
 		page.append(customOption(locked, "Time per round", "Seconds", config.roundDurationSeconds(), "duration",
 			"How long each round lasts, in seconds."));
 		return page.append(footer());
+	}
+
+	private static Component comebackPage(MinuteRushConfig config, boolean locked) {
+		return heading("Comeback help")
+			.append(option("On", config.comeback(), locked, "comeback on",
+				"Players in last place, " + Comeback.GAP + "+ points behind, get Speed, Haste and double points."))
+			.append(option("Off", !config.comeback(), locked, "comeback off", "No help for players who fall behind."))
+			.append(Component.literal("\nWhen the last player is " + Comeback.GAP
+				+ " or more points behind the next, they get Speed, Haste and double points.\n")
+				.withStyle(ChatFormatting.DARK_GRAY))
+			.append(footer());
 	}
 
 	private static MutableComponent heading(String title) {

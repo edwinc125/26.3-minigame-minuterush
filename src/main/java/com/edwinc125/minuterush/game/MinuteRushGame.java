@@ -50,6 +50,17 @@ public final class MinuteRushGame {
 	private boolean checkResetVoteAfterDisconnect;
 	/** Players whose glowing tag was turned on by a player task, so only those are turned off again. */
 	private final Set<UUID> glowTagged = new java.util.HashSet<>();
+	private final WinStreak winStreak = new WinStreak();
+	/** The streak holder whose glowing tag this game set (PvP on only), or null. Not in {@link #glowTagged}. */
+	private UUID streakGlowing;
+	/** Names of players who have won a round this match, for messages about players who may be offline. */
+	private final Map<UUID, String> winnerNames = new HashMap<>();
+	/** This round's win is worth double points. Never for Simple tasks. */
+	private boolean doubleRound;
+	/** The players getting comeback help (Speed, Haste and double points) this round. */
+	private Set<UUID> comebackPlayers = Set.of();
+	/** Comeback effects last at most this long past the round time, in case they are not removed at round end. */
+	private static final int COMEBACK_EFFECT_EXTRA_TICKS = 20;
 	public static final String VOTE_RECORDED = "Vote recorded.";
 	private final ArenaManager arena;
 	private MatchState state = MatchState.IDLE;
@@ -133,6 +144,10 @@ public final class MinuteRushGame {
 		config = config.withPvp(pvp);
 	}
 
+	public void setComeback(boolean comeback) {
+		config = config.withComeback(comeback);
+	}
+
 	public MinuteRushConfig config() {
 		return config;
 	}
@@ -183,6 +198,9 @@ public final class MinuteRushGame {
 	private void rejoinMatch(ServerPlayer player) {
 		arena.rejoinParticipant(player);
 		if (state == MatchState.ROUND_ACTIVE && task != null) {
+			if (comebackPlayers.contains(player.getUUID())) {
+				applyComebackEffects(player, ticksRemaining);
+			}
 			if (taskStarted.add(player.getUUID())) {
 				task.begin(player);
 			} else {
@@ -322,6 +340,7 @@ public final class MinuteRushGame {
 		}
 		arena.expandBorder(config);
 		updatePlayerInteractionGlow();
+		refreshStreakGlow();
 		updatePresentation();
 		// Check everyone before awarding, so all players who finish on the same tick get a point.
 		List<ServerPlayer> winners = new java.util.ArrayList<>();
@@ -382,6 +401,10 @@ public final class MinuteRushGame {
 		resetVote.clear();
 		checkResetVoteAfterDisconnect = false;
 		difficultyProgress.reset();
+		winStreak.clear();
+		winnerNames.clear();
+		doubleRound = false;
+		comebackPlayers = Set.of();
 		matchTicks = 0;
 		intermissionTicks = 0;
 		currentTaskId = null;
@@ -412,6 +435,11 @@ public final class MinuteRushGame {
 		intermissionTicks = 0;
 		currentTaskId = null;
 		currentTaskDifficulty = null;
+		clearComebackEffects();
+		doubleRound = false;
+		winStreak.clear();
+		winnerNames.clear();
+		refreshStreakGlow();
 		skipVote.clear();
 		resetVote.clear();
 		checkResetVoteAfterDisconnect = false;
@@ -573,6 +601,7 @@ public final class MinuteRushGame {
 		task = selection.task();
 		currentTaskId = selection.id();
 		currentTaskDifficulty = selection.difficulty();
+		doubleRound = RoundPoints.rollDoubleRound(random, currentTaskDifficulty);
 		if (task instanceof com.edwinc125.minuterush.task.DeathTask) {
 			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
 		}
@@ -582,10 +611,20 @@ public final class MinuteRushGame {
 
 		ticksRemaining = config.roundDurationSeconds() * 20;
 		ticksSinceTaskAnnounced = 0;
-		server.getPlayerList().broadcastSystemMessage(Component.literal("New round: " + task.description() + " ")
-			.append(voteSkipButton()), false);
-		title("NEW TASK", task.description());
+		Component announcement = Component.literal("New round: ");
+		if (doubleRound) {
+			announcement = Component.literal("DOUBLE POINTS! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+				.append(Component.literal("New round: ").withStyle(style -> style.withColor(ChatFormatting.WHITE)
+					.withBold(false)));
+		}
+		server.getPlayerList().broadcastSystemMessage(Component.empty().append(announcement)
+			.append(Component.literal(task.description() + " ")).append(voteSkipButton()), false);
+		title(doubleRound ? "DOUBLE POINTS" : "NEW TASK", task.description());
 		playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 1.2f);
+		if (doubleRound) {
+			playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0f, 2.0f);
+		}
+		updateComeback();
 		for (ServerPlayer player : activePlayers()) {
 			task.begin(player);
 			taskStarted.add(player.getUUID());
@@ -638,6 +677,8 @@ public final class MinuteRushGame {
 		intermissionTicks = config.interRoundBreakSeconds() * 20;
 		lastIntermissionSecond = -1;
 		clearPlayerInteractionGlow();
+		clearComebackEffects();
+		refreshStreakGlow();
 		title("Round complete", message);
 		playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.0f, 0.8f);
 		updatePresentation();
@@ -758,8 +799,11 @@ public final class MinuteRushGame {
 		bossbar.setVisible(state == MatchState.COUNTDOWN || state == MatchState.PRE_GAME_COUNTDOWN
 			|| state == MatchState.ROUND_ACTIVE || state == MatchState.INTERMISSION
 			|| state == MatchState.MATCH_OVER);
+		bossbar.setColor(state == MatchState.ROUND_ACTIVE && doubleRound
+			? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.BLUE);
 		if (state == MatchState.ROUND_ACTIVE && ticksRemaining > 0) {
-			bossbar.setName(Component.literal(task.description() + "  |  " + timeScore() + "s")
+			bossbar.setName(Component.literal((doubleRound ? "2× POINTS  |  " : "") + task.description()
+					+ "  |  " + timeScore() + "s")
 				.withStyle(taskColor(currentTaskDifficulty), ChatFormatting.BOLD));
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				(float) ticksRemaining / (config.roundDurationSeconds() * 20.0f))));
@@ -800,33 +844,52 @@ public final class MinuteRushGame {
 		arena.restoreLobbyState();
 		cleanupPending = arena.cleanupActive();
 		state = MatchState.IDLE;
+		winStreak.clear();
+		refreshStreakGlow();
 	}
 
-	/** Awards a point to every player who completed the task this tick. */
+	/**
+	 * Awards points to every player who completed the task this tick: 1, or 2 in a double point round or with
+	 * comeback help (the two don't stack).
+	 */
 	private void winRound(List<ServerPlayer> winners) {
 		difficultyProgress.taskCompleted();
 		taskHistory.completed(currentTaskId);
 		List<String> names = new java.util.ArrayList<>();
 		List<String> scoreParts = new java.util.ArrayList<>();
 		List<String> matchWinners = new java.util.ArrayList<>();
+		boolean anyComeback = false;
 		for (ServerPlayer winner : winners) {
-			int newScore = score(winner.getUUID()) + 1;
+			boolean comeback = comebackPlayers.contains(winner.getUUID());
+			anyComeback |= comeback;
+			int points = RoundPoints.points(doubleRound, comeback);
+			int newScore = score(winner.getUUID()) + points;
 			scores.put(winner.getUUID(), newScore);
 			String name = winner.getGameProfile().name();
+			winnerNames.put(winner.getUUID(), name);
 			names.add(name);
-			scoreParts.add(winners.size() == 1 ? newScore + "/" + config.targetScore()
-				: name + " " + newScore + "/" + config.targetScore());
+			String bonus = points > 1 ? " +" + points : "";
+			scoreParts.add(winners.size() == 1 ? newScore + "/" + config.targetScore() + bonus
+				: name + " " + newScore + "/" + config.targetScore() + bonus);
 			if (newScore >= config.targetScore()) {
 				matchWinners.add(name);
 			}
 		}
 		String who = WinnerNames.join(names) + " " + WinnerNames.verb(names);
+		String why = doubleRound ? " Double points!" : anyComeback ? " Comeback double points!" : "";
 		server.getPlayerList().broadcastSystemMessage(Component.literal(
-			who + " the round! (" + String.join(", ", scoreParts) + ")"), false);
-		title(who + "!", winners.size() == 1 ? "Round score: " + scoreParts.get(0) : "+1 point each");
+			who + " the round! (" + String.join(", ", scoreParts) + ")" + why), false);
+		String subtitle;
+		if (winners.size() == 1) {
+			subtitle = "Round score: " + scoreParts.get(0);
+		} else {
+			subtitle = doubleRound ? "+2 points each" : anyComeback ? "Points awarded" : "+1 point each";
+		}
+		title(who + "!", subtitle);
 		playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 1.4f);
 		playSound(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f);
 		ScoreboardDisplay.refresh(server, this);
+		WinStreak.Update streak = winStreak.roundWon(winners.stream().map(ServerPlayer::getUUID).toList());
 		if (!matchWinners.isEmpty()) {
 			// Stay in the arena for a few seconds before returning everyone to the lobby (see tickMatchOver).
 			String matchWho = WinnerNames.join(matchWinners) + " " + WinnerNames.verb(matchWinners);
@@ -838,9 +901,115 @@ public final class MinuteRushGame {
 			server.getPlayerList().broadcastSystemMessage(Component.literal(
 				matchWho + " the match! Use /minute-rush start to play again."), false);
 			clearPlayerInteractionGlow();
+			clearComebackEffects();
+			refreshStreakGlow();
 			updatePresentation();
 		} else {
+			announceStreak(streak, names);
 			beginIntermission(who + " the round!");
+		}
+	}
+
+	/** Announces a win streak of {@link WinStreak#ANNOUNCE_FROM} or more, or the end of one. */
+	private void announceStreak(WinStreak.Update streak, List<String> roundWinners) {
+		if (streak.broken() != null) {
+			server.getPlayerList().broadcastSystemMessage(Component.literal(WinnerNames.join(roundWinners) + " ended "
+				+ winnerNames.getOrDefault(streak.broken(), "the leader") + "'s " + streak.brokenCount()
+				+ "-round win streak!").withStyle(ChatFormatting.AQUA), false);
+		}
+		if (streak.notable()) {
+			String name = winnerNames.getOrDefault(streak.holder(), "Someone");
+			String hunt = config.pvp() ? " They're glowing until someone else wins a round. Hunt them down!" : "";
+			server.getPlayerList().broadcastSystemMessage(Component.literal(name + " is on a " + streak.count()
+				+ "-round win streak!" + hunt).withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD), false);
+			playSound(SoundEvents.BLAZE_SHOOT, 0.6f, 1.2f);
+		}
+	}
+
+	/**
+	 * Works out who gets comeback help this round, announces any change, and gives them Speed and Haste for the
+	 * round. Double points are applied in {@link #winRound}.
+	 */
+	private void updateComeback() {
+		Set<UUID> previous = comebackPlayers;
+		Map<UUID, Integer> participantScores = new HashMap<>();
+		for (UUID id : participants) {
+			participantScores.put(id, score(id));
+		}
+		comebackPlayers = config.comeback() ? Comeback.trailing(participantScores) : Set.of();
+		List<ServerPlayer> helped = activePlayers().stream()
+			.filter(player -> comebackPlayers.contains(player.getUUID())).toList();
+		if (!comebackPlayers.equals(previous) && !helped.isEmpty()) {
+			List<String> names = helped.stream().map(player -> player.getGameProfile().name()).toList();
+			server.getPlayerList().broadcastSystemMessage(Component.literal("Comeback help for "
+				+ WinnerNames.join(names) + ": Speed, Haste and double points while " + Comeback.GAP
+				+ "+ points behind.").withStyle(ChatFormatting.GREEN), false);
+		}
+		for (ServerPlayer player : helped) {
+			applyComebackEffects(player, ticksRemaining);
+		}
+	}
+
+	/**
+	 * Comeback effects are ambient with no particles, which is how {@link #clearComebackEffects} tells them apart
+	 * from a potion or beacon effect the player already had.
+	 */
+	private static void applyComebackEffects(ServerPlayer player, int ticks) {
+		int duration = Math.max(1, ticks) + COMEBACK_EFFECT_EXTRA_TICKS;
+		player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+			net.minecraft.world.effect.MobEffects.SPEED, duration, 0, true, false, true));
+		player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+			net.minecraft.world.effect.MobEffects.HASTE, duration, 0, true, false, true));
+	}
+
+	/** Removes the comeback effects at the end of a round; players who are offline keep them until they expire. */
+	private void clearComebackEffects() {
+		for (UUID id : comebackPlayers) {
+			ServerPlayer player = server.getPlayerList().getPlayer(id);
+			if (player == null) {
+				continue;
+			}
+			for (var effect : List.of(net.minecraft.world.effect.MobEffects.SPEED,
+					net.minecraft.world.effect.MobEffects.HASTE)) {
+				net.minecraft.world.effect.MobEffectInstance instance = player.getEffect(effect);
+				if (instance != null && instance.isAmbient() && !instance.isVisible() && instance.getAmplifier() == 0) {
+					player.removeEffect(effect);
+				}
+			}
+		}
+	}
+
+	/**
+	 * With PvP on, the player on a win streak of {@link WinStreak#ANNOUNCE_FROM} or more glows for the rest of the
+	 * match until someone else wins a round. This shares the glowing tag with player tasks: a player glowing for
+	 * both is tracked here only, and handed back to {@link #glowTagged} when the streak ends during a player task.
+	 */
+	private void refreshStreakGlow() {
+		UUID desired = config.pvp() && isMatchInProgress() && winStreak.count() >= WinStreak.ANNOUNCE_FROM
+			? winStreak.holder() : null;
+		if (java.util.Objects.equals(desired, streakGlowing)) {
+			return;
+		}
+		if (streakGlowing != null) {
+			ServerPlayer previous = server.getPlayerList().getPlayer(streakGlowing);
+			boolean playerTask = state == MatchState.ROUND_ACTIVE && TaskFactory.isPlayerTask(currentTaskId);
+			if (previous == null || playerTask) {
+				// Cleared when the player task ends, or when they rejoin.
+				glowTagged.add(streakGlowing);
+			} else {
+				previous.setGlowingTag(false);
+			}
+			streakGlowing = null;
+		}
+		if (desired == null) {
+			return;
+		}
+		ServerPlayer holder = server.getPlayerList().getPlayer(desired);
+		// Offline: retried every tick. Already glowing from something else: left alone, like player tasks do.
+		if (holder != null && (!holder.hasGlowingTag() || glowTagged.contains(desired))) {
+			glowTagged.remove(desired);
+			holder.setGlowingTag(true);
+			streakGlowing = desired;
 		}
 	}
 
@@ -883,6 +1052,9 @@ public final class MinuteRushGame {
 			return;
 		}
 		glowTagged.removeIf(id -> {
+			if (id.equals(streakGlowing)) {
+				return true; // Keeps glowing for the streak.
+			}
 			ServerPlayer player = server.getPlayerList().getPlayer(id);
 			if (player == null) {
 				return false;
