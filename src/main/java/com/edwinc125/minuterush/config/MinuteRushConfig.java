@@ -14,11 +14,12 @@ public record MinuteRushConfig(
 		int keepInventoryGraceSeconds,
 		MatchDifficulty difficulty,
 		boolean pvp,
-		boolean comeback) {
+		boolean comeback,
+		boolean doublePoints) {
 	public static final MinuteRushConfig DEFAULT = new MinuteRushConfig(10, 60);
 
 	public MinuteRushConfig(int targetScore, int roundDurationSeconds) {
-		this(targetScore, roundDurationSeconds, 5, 5, 20, 20, 5, 1000, 5, MatchDifficulty.PROGRESSIVE, true, true);
+		this(targetScore, roundDurationSeconds, 5, 5, 20, 20, 5, 1000, 5, MatchDifficulty.PROGRESSIVE, true, true, true);
 	}
 
 	public MinuteRushConfig {
@@ -36,26 +37,26 @@ public record MinuteRushConfig(
 	public MinuteRushConfig withTargetScore(int targetScore) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
 	}
 
 	public MinuteRushConfig withRoundDurationSeconds(int roundDurationSeconds) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
 	}
 
 	public MinuteRushConfig withDifficulty(MatchDifficulty difficulty) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
 	}
 
 	/** @param pvp true: players can hurt each other all match; false: only during tasks that target a player */
 	public MinuteRushConfig withPvp(boolean pvp) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
 	}
 
 	/**
@@ -65,12 +66,20 @@ public record MinuteRushConfig(
 	public MinuteRushConfig withComeback(boolean comeback) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
+	}
+
+	/** @param doublePoints true: some rounds with an Easy, Medium or Hard task are worth 2 points */
+	public MinuteRushConfig withDoublePoints(boolean doublePoints) {
+		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
+			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
 	}
 
 	public String matchStartSummary() {
 		return "Match settings: difficulty " + difficulty.id() + ", PvP " + (pvp ? "on" : "off")
-			+ ", comeback help " + (comeback ? "on" : "off") + ", points to win " + targetScore
+			+ ", comeback help " + (comeback ? "on" : "off")
+			+ ", double point rounds " + (doublePoints ? "on" : "off") + ", points to win " + targetScore
 			+ ", time per round " + roundDurationSeconds + "s.";
 	}
 }

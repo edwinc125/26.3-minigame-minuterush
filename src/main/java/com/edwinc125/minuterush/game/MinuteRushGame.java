@@ -53,10 +53,22 @@ public final class MinuteRushGame {
 	private final WinStreak winStreak = new WinStreak();
 	/** The streak holder whose glowing tag this game set (PvP on only), or null. Not in {@link #glowTagged}. */
 	private UUID streakGlowing;
-	/** Names of players who have won a round this match, for messages about players who may be offline. */
-	private final Map<UUID, String> winnerNames = new HashMap<>();
+	/** Names of this match's participants, for messages and standings about players who may be offline. */
+	private final Map<UUID, String> playerNames = new HashMap<>();
 	/** This round's win is worth double points. Never for Simple tasks. */
 	private boolean doubleRound;
+	/**
+	 * The next round's task, chosen when the break before it starts so a double point round can be announced
+	 * ahead of time. Null when none is chosen yet.
+	 */
+	private TaskFactory.Selection nextSelection;
+	private boolean nextDouble;
+	/** Ticks into the double point bell cue, or -1 when it isn't playing. */
+	private int doubleCueTicks = -1;
+	private static final float[] DOUBLE_CUE_PITCHES = {1.0f, 1.26f, 1.5f, 2.0f};
+	private static final int DOUBLE_CUE_SPACING_TICKS = 4;
+	/** How often the standings in the action bar are resent; they fade after about 3 seconds. */
+	private static final int ACTION_BAR_INTERVAL_TICKS = 10;
 	/** The players getting comeback help (Speed, Haste and double points) this round. */
 	private Set<UUID> comebackPlayers = Set.of();
 	/** Comeback effects last at most this long past the round time, in case they are not removed at round end. */
@@ -148,6 +160,10 @@ public final class MinuteRushGame {
 		config = config.withComeback(comeback);
 	}
 
+	public void setDoublePoints(boolean doublePoints) {
+		config = config.withDoublePoints(doublePoints);
+	}
+
 	public MinuteRushConfig config() {
 		return config;
 	}
@@ -197,6 +213,7 @@ public final class MinuteRushGame {
 	/** A player who was in the match when it started reconnected: put them back in, not into spectator. */
 	private void rejoinMatch(ServerPlayer player) {
 		arena.rejoinParticipant(player);
+		playerNames.put(player.getUUID(), player.getGameProfile().name());
 		if (state == MatchState.ROUND_ACTIVE && task != null) {
 			if (comebackPlayers.contains(player.getUUID())) {
 				applyComebackEffects(player, ticksRemaining);
@@ -276,6 +293,14 @@ public final class MinuteRushGame {
 		if (emptyMatchPause.isPaused()) return;
 		tickCategoryTest();
 		arena.tickModifiers();
+		tickDoubleCue();
+		if (isMatchInProgress()) {
+			refreshStreakGlow();
+		}
+		if (state != MatchState.IDLE && state != MatchState.PREPARING_ARENA
+				&& server.getTickCount() % ACTION_BAR_INTERVAL_TICKS == 0) {
+			sendStandings();
+		}
 		if (state == MatchState.MATCH_OVER) {
 			tickMatchOver();
 			return;
@@ -297,6 +322,7 @@ public final class MinuteRushGame {
 				countdownTicks = config.preGameCountdownSeconds() * 20;
 				title("Arena ready", "Get ready!");
 				playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.0f, 0.8f);
+				prepareNextRound();
 			}
 			return;
 		}
@@ -340,7 +366,6 @@ public final class MinuteRushGame {
 		}
 		arena.expandBorder(config);
 		updatePlayerInteractionGlow();
-		refreshStreakGlow();
 		updatePresentation();
 		// Check everyone before awarding, so all players who finish on the same tick get a point.
 		List<ServerPlayer> winners = new java.util.ArrayList<>();
@@ -402,8 +427,11 @@ public final class MinuteRushGame {
 		checkResetVoteAfterDisconnect = false;
 		difficultyProgress.reset();
 		winStreak.clear();
-		winnerNames.clear();
+		playerNames.clear();
 		doubleRound = false;
+		nextSelection = null;
+		nextDouble = false;
+		doubleCueTicks = -1;
 		comebackPlayers = Set.of();
 		matchTicks = 0;
 		intermissionTicks = 0;
@@ -411,6 +439,9 @@ public final class MinuteRushGame {
 		state = MatchState.PREPARING_ARENA;
 		title("Generating Arena...", "Please wait");
 		server.getPlayerList().broadcastSystemMessage(Component.literal(config.matchStartSummary()), false);
+		for (ServerPlayer player : activePlayers()) {
+			playerNames.put(player.getUUID(), player.getGameProfile().name());
+		}
 		arena.beginPreparation(activePlayers().stream().toList(), lobbySpectatorPlayers(), config);
 		// Easy from the start: the arena wait and the countdown are part of the warm-up.
 		arena.setGameDifficulty(difficultyProgress.gameDifficulty());
@@ -437,8 +468,11 @@ public final class MinuteRushGame {
 		currentTaskDifficulty = null;
 		clearComebackEffects();
 		doubleRound = false;
+		nextSelection = null;
+		nextDouble = false;
+		doubleCueTicks = -1;
 		winStreak.clear();
-		winnerNames.clear();
+		playerNames.clear();
 		refreshStreakGlow();
 		skipVote.clear();
 		resetVote.clear();
@@ -591,17 +625,17 @@ public final class MinuteRushGame {
 
 	private void startRound() {
 		if (state != MatchState.ROUND_ACTIVE) return;
-		TaskFactory.Selection selection = TaskFactory.next(server.overworld(), random, taskHistory.recent(),
-			taskHistory.completed(),
-			activePlayers().size() > 1, arena::taskAvailable,
-			// N counts everyone in the match, including anyone briefly disconnected (they can rejoin). Counting only
-			// online players would let one dropped connection end the warm-up early, with no way back.
-			difficultyProgress.next(config.difficulty(), participants.size(), matchTicks));
+		if (nextSelection == null) {
+			prepareNextRound();
+		}
+		TaskFactory.Selection selection = nextSelection;
+		doubleRound = nextDouble;
+		nextSelection = null;
+		nextDouble = false;
 		arena.setGameDifficulty(difficultyProgress.gameDifficulty());
 		task = selection.task();
 		currentTaskId = selection.id();
 		currentTaskDifficulty = selection.difficulty();
-		doubleRound = RoundPoints.rollDoubleRound(random, currentTaskDifficulty);
 		if (task instanceof com.edwinc125.minuterush.task.DeathTask) {
 			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
 		}
@@ -622,7 +656,7 @@ public final class MinuteRushGame {
 		title(doubleRound ? "DOUBLE POINTS" : "NEW TASK", task.description());
 		playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 1.2f);
 		if (doubleRound) {
-			playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0f, 2.0f);
+			startDoubleCue();
 		}
 		updateComeback();
 		for (ServerPlayer player : activePlayers()) {
@@ -631,6 +665,61 @@ public final class MinuteRushGame {
 		}
 		ScoreboardDisplay.refresh(server, this);
 		updatePresentation();
+	}
+
+	/**
+	 * Chooses the next round's task, and whether it is a double point round, at the start of the break before it.
+	 * The task stays hidden until the round starts; a double point round is announced straight away so players can
+	 * get ready.
+	 */
+	private void prepareNextRound() {
+		nextSelection = TaskFactory.next(server.overworld(), random, taskHistory.recent(),
+			taskHistory.completed(),
+			activePlayers().size() > 1, arena::taskAvailable,
+			// N counts everyone in the match, including anyone briefly disconnected (they can rejoin). Counting only
+			// online players would let one dropped connection end the warm-up early, with no way back.
+			difficultyProgress.next(config.difficulty(), participants.size(), matchTicks));
+		nextDouble = config.doublePoints() && RoundPoints.rollDoubleRound(random, nextSelection.difficulty());
+		if (nextDouble) {
+			server.getPlayerList().broadcastSystemMessage(Component.literal(
+				"The next round is a DOUBLE POINT round! Lock in!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+				false);
+			startDoubleCue();
+		}
+	}
+
+	private void startDoubleCue() {
+		doubleCueTicks = 0;
+	}
+
+	/** A rising run of bells, louder than the ordinary round sounds, for double point rounds. */
+	private void tickDoubleCue() {
+		if (doubleCueTicks < 0) {
+			return;
+		}
+		if (doubleCueTicks % DOUBLE_CUE_SPACING_TICKS == 0) {
+			playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0f, DOUBLE_CUE_PITCHES[doubleCueTicks / DOUBLE_CUE_SPACING_TICKS]);
+		}
+		if (++doubleCueTicks >= DOUBLE_CUE_PITCHES.length * DOUBLE_CUE_SPACING_TICKS) {
+			doubleCueTicks = -1;
+			playSound(SoundEvents.PLAYER_LEVELUP, 0.8f, 1.6f);
+		}
+	}
+
+	/** Discussion #23: the leader, your score and your place, in the action bar, for anyone who can't see the sidebar. */
+	private void sendStandings() {
+		Map<UUID, Integer> participantScores = new HashMap<>();
+		for (UUID id : participants) {
+			participantScores.put(id, score(id));
+		}
+		String streak = winStreak.count() >= WinStreak.ANNOUNCE_FROM
+			? playerNames.getOrDefault(winStreak.holder(), "?") + " on a " + winStreak.count() + "-win streak"
+			: null;
+		for (ServerPlayer player : activePlayers()) {
+			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+				Component.literal(Standings.actionBar(participantScores, playerNames, player.getUUID(), streak))
+					.withStyle(ChatFormatting.YELLOW)));
+		}
 	}
 
 	private void tickCategoryTest() {
@@ -679,6 +768,7 @@ public final class MinuteRushGame {
 		clearPlayerInteractionGlow();
 		clearComebackEffects();
 		refreshStreakGlow();
+		prepareNextRound();
 		title("Round complete", message);
 		playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.0f, 0.8f);
 		updatePresentation();
@@ -705,14 +795,14 @@ public final class MinuteRushGame {
 		int second = Math.max(1, (intermissionTicks + 19) / 20);
 		if (elapsed >= 40 && second != lastIntermissionSecond) {
 			int seconds = Math.max(1, Math.min(3, (intermissionTicks + 19) / 20));
-			title(Integer.toString(seconds), "Next round");
+			title(Integer.toString(seconds), nextDouble ? "DOUBLE POINTS round!" : "Next round");
 			if (second != lastIntermissionSecond) {
 				playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.0f,
 					countdownPitch(seconds));
 			}
 			lastIntermissionSecond = second;
 		} else if (elapsed < 40 && lastIntermissionSecond != 0) {
-			title("Round complete", intermissionMessage);
+			title("Round complete", nextDouble ? intermissionMessage + " Next: DOUBLE POINTS!" : intermissionMessage);
 			lastIntermissionSecond = 0;
 		}
 		updatePresentation();
@@ -799,8 +889,11 @@ public final class MinuteRushGame {
 		bossbar.setVisible(state == MatchState.COUNTDOWN || state == MatchState.PRE_GAME_COUNTDOWN
 			|| state == MatchState.ROUND_ACTIVE || state == MatchState.INTERMISSION
 			|| state == MatchState.MATCH_OVER);
-		bossbar.setColor(state == MatchState.ROUND_ACTIVE && doubleRound
+		boolean doubleAhead = nextDouble && (state == MatchState.INTERMISSION || state == MatchState.COUNTDOWN
+			|| state == MatchState.PRE_GAME_COUNTDOWN);
+		bossbar.setColor((state == MatchState.ROUND_ACTIVE && doubleRound) || doubleAhead
 			? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.BLUE);
+		String nextRound = doubleAhead ? "DOUBLE POINTS round in " : "Next round in ";
 		if (state == MatchState.ROUND_ACTIVE && ticksRemaining > 0) {
 			bossbar.setName(Component.literal((doubleRound ? "2× POINTS  |  " : "") + task.description()
 					+ "  |  " + timeScore() + "s")
@@ -808,12 +901,12 @@ public final class MinuteRushGame {
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				(float) ticksRemaining / (config.roundDurationSeconds() * 20.0f))));
 		} else if (state == MatchState.COUNTDOWN || state == MatchState.PRE_GAME_COUNTDOWN) {
-			bossbar.setName(Component.literal("Next round in " + Math.max(1, (countdownTicks + 19) / 20) + "s")
+			bossbar.setName(Component.literal(nextRound + Math.max(1, (countdownTicks + 19) / 20) + "s")
 				.withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				countdownTicks / (float) (config.preGameCountdownSeconds() * 20))));
 		} else if (state == MatchState.INTERMISSION) {
-			bossbar.setName(Component.literal("Next round in " + Math.max(1, (intermissionTicks + 19) / 20) + "s")
+			bossbar.setName(Component.literal(nextRound + Math.max(1, (intermissionTicks + 19) / 20) + "s")
 				.withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				intermissionTicks / (float) (config.interRoundBreakSeconds() * 20))));
@@ -866,7 +959,7 @@ public final class MinuteRushGame {
 			int newScore = score(winner.getUUID()) + points;
 			scores.put(winner.getUUID(), newScore);
 			String name = winner.getGameProfile().name();
-			winnerNames.put(winner.getUUID(), name);
+			playerNames.put(winner.getUUID(), name);
 			names.add(name);
 			String bonus = points > 1 ? " +" + points : "";
 			scoreParts.add(winners.size() == 1 ? newScore + "/" + config.targetScore() + bonus
@@ -914,11 +1007,11 @@ public final class MinuteRushGame {
 	private void announceStreak(WinStreak.Update streak, List<String> roundWinners) {
 		if (streak.broken() != null) {
 			server.getPlayerList().broadcastSystemMessage(Component.literal(WinnerNames.join(roundWinners) + " ended "
-				+ winnerNames.getOrDefault(streak.broken(), "the leader") + "'s " + streak.brokenCount()
+				+ playerNames.getOrDefault(streak.broken(), "the leader") + "'s " + streak.brokenCount()
 				+ "-round win streak!").withStyle(ChatFormatting.AQUA), false);
 		}
 		if (streak.notable()) {
-			String name = winnerNames.getOrDefault(streak.holder(), "Someone");
+			String name = playerNames.getOrDefault(streak.holder(), "Someone");
 			String hunt = config.pvp() ? " They're glowing until someone else wins a round. Hunt them down!" : "";
 			server.getPlayerList().broadcastSystemMessage(Component.literal(name + " is on a " + streak.count()
 				+ "-round win streak!" + hunt).withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD), false);
@@ -988,6 +1081,11 @@ public final class MinuteRushGame {
 		UUID desired = config.pvp() && isMatchInProgress() && winStreak.count() >= WinStreak.ANNOUNCE_FROM
 			? winStreak.holder() : null;
 		if (java.util.Objects.equals(desired, streakGlowing)) {
+			// Dying replaces the player entity, and the new one doesn't glow: turn it back on.
+			ServerPlayer holder = desired == null ? null : server.getPlayerList().getPlayer(desired);
+			if (holder != null && !holder.hasGlowingTag()) {
+				holder.setGlowingTag(true);
+			}
 			return;
 		}
 		if (streakGlowing != null) {

@@ -49,7 +49,7 @@ public final class ConfigBook {
 	private static final int PVP_PAGE = 3;
 	private static final int POINTS_PAGE = 4;
 	private static final int TIME_PAGE = 5;
-	private static final int COMEBACK_PAGE = 6;
+	private static final int BONUSES_PAGE = 6;
 
 	private ConfigBook() {}
 
@@ -71,7 +71,7 @@ public final class ConfigBook {
 	/** @param locked the viewer cannot change settings right now (a match is running) */
 	static List<Component> pages(MinuteRushConfig config, boolean locked) {
 		return List.of(overview(config, locked), difficultyPage(config, locked), pvpPage(config, locked),
-			pointsPage(config, locked), timePage(config, locked), comebackPage(config, locked));
+			pointsPage(config, locked), timePage(config, locked), bonusesPage(config, locked));
 	}
 
 	private static Component overview(MinuteRushConfig config, boolean locked) {
@@ -82,7 +82,7 @@ public final class ConfigBook {
 			.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
 			.append(summary("Points to win", String.valueOf(config.targetScore()), POINTS_PAGE))
 			.append(summary("Time per round", config.roundDurationSeconds() + "s", TIME_PAGE))
-			.append(summary("Comeback help", config.comeback() ? "On" : "Off", COMEBACK_PAGE));
+			.append(summary("Bonuses", bonusesSummary(config), BONUSES_PAGE));
 		if (locked) {
 			page.append(Component.literal("Locked during a match.").withStyle(ChatFormatting.DARK_RED));
 		} else {
@@ -148,15 +148,29 @@ public final class ConfigBook {
 		return page.append(footer());
 	}
 
-	private static Component comebackPage(MinuteRushConfig config, boolean locked) {
-		return heading("Comeback help")
+	/** Comeback help and double point rounds share a page, so the overview still fits on one page. */
+	private static Component bonusesPage(MinuteRushConfig config, boolean locked) {
+		return heading("Bonuses")
+			.append(Component.literal("Comeback help\n").withStyle(ChatFormatting.UNDERLINE))
 			.append(option("On", config.comeback(), locked, "comeback on",
-				"Players in last place, " + Comeback.GAP + "+ points behind, get Speed, Haste and double points."))
+				"Players in last place, " + Comeback.GAP + "+ points behind the next player, get Speed, Haste and"
+					+ " double points."))
 			.append(option("Off", !config.comeback(), locked, "comeback off", "No help for players who fall behind."))
-			.append(Component.literal("\nWhen the last player is " + Comeback.GAP
-				+ " or more points behind the next, they get Speed, Haste and double points.\n")
-				.withStyle(ChatFormatting.DARK_GRAY))
+			.append(Component.literal("\nDouble point rounds\n").withStyle(ChatFormatting.UNDERLINE))
+			.append(option("On", config.doublePoints(), locked, "double-points on",
+				"Some rounds with an Easy, Medium or Hard task are worth 2 points, announced before they start."))
+			.append(option("Off", !config.doublePoints(), locked, "double-points off", "Every round is worth 1 point."))
 			.append(footer());
+	}
+
+	static String bonusesSummary(MinuteRushConfig config) {
+		if (config.comeback() && config.doublePoints()) {
+			return "All on";
+		}
+		if (config.comeback()) {
+			return "Comeback";
+		}
+		return config.doublePoints() ? "Double points" : "Off";
 	}
 
 	private static MutableComponent heading(String title) {
