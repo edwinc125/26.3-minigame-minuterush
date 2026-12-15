@@ -32,16 +32,17 @@ class ConfigBookTest {
 	void offersEveryChoiceFromTheProposal() {
 		List<String> commands = runCommands(ConfigBook.pages(MinuteRushConfig.DEFAULT, false));
 		for (String args : List.of("difficulty easy", "difficulty medium", "difficulty hard", "pvp off",
-				"score 6", "score 8", "score 12", "score 15", "duration 30", "duration 45", "duration 90")) {
+				"comeback off", "score 6", "score 8", "score 12", "score 15", "duration 30", "duration 45", "duration 90")) {
 			assertTrue(commands.contains(ConfigBook.command(args)), args + " missing from " + commands);
 		}
 	}
 
 	@Test
 	void currentValuesAreMarkedAndNotClickable() {
-		// Defaults: progressive, PvP on, 10 points, 60 seconds.
+		// Defaults: progressive, PvP on, comeback help on, 10 points, 60 seconds.
 		List<String> commands = runCommands(ConfigBook.pages(MinuteRushConfig.DEFAULT, false));
-		for (String args : List.of("difficulty progressive", "pvp on", "score 10", "duration 60")) {
+		for (String args : List.of("difficulty progressive", "pvp on", "comeback on", "score 10",
+				"duration 60")) {
 			assertFalse(commands.contains(ConfigBook.command(args)), args + " is already selected");
 		}
 		String text = text(ConfigBook.pages(MinuteRushConfig.DEFAULT, false));
@@ -72,7 +73,8 @@ class ConfigBookTest {
 	void everyButtonRunsARealCommandAnyoneCanUse() {
 		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
 		MinuteRushCommands.register(dispatcher, () -> null);
-		MinuteRushConfig config = MinuteRushConfig.DEFAULT.withPvp(false).withDifficulty(MatchDifficulty.EASY);
+		MinuteRushConfig config = MinuteRushConfig.DEFAULT.withPvp(false).withComeback(false)
+			.withDifficulty(MatchDifficulty.EASY);
 		List<Component> pages = ConfigBook.pages(config, false);
 		List<String> commands = new ArrayList<>(runCommands(pages));
 		commands.addAll(dialogCommands(pages, "25"));
