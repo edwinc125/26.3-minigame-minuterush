@@ -12,12 +12,22 @@ record ArenaCandidateScore(int biomeDiversity, int structureCount, double landRa
 
 	static Optional<ArenaCandidateScore> fromSamples(int biomeDiversity, int structureCount,
 			int waterSamples, int totalSamples) {
+		return fromSamples(biomeDiversity, structureCount, waterSamples, totalSamples, 0, 0);
+	}
+
+	/**
+	 * Like {@link #fromSamples(int, int, int, int)}, but also rejects a location whose centre samples are mostly
+	 * water, since players spawn there.
+	 */
+	static Optional<ArenaCandidateScore> fromSamples(int biomeDiversity, int structureCount,
+			int waterSamples, int totalSamples, int centerWaterSamples, int centerSamples) {
 		if (biomeDiversity < 0 || structureCount < 0 || waterSamples < 0 || totalSamples < 1
-				|| waterSamples > totalSamples) {
+				|| waterSamples > totalSamples || centerWaterSamples < 0 || centerSamples < 0
+				|| centerWaterSamples > centerSamples) {
 			throw new IllegalArgumentException("Invalid arena candidate survey metrics");
 		}
 		double landRatio = 1.0 - (double) waterSamples / totalSamples;
-		if (landRatio < 0.5) {
+		if (landRatio < 0.5 || centerWaterSamples * 2 > centerSamples) {
 			return Optional.empty();
 		}
 

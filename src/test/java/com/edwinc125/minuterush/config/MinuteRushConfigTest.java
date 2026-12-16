@@ -10,6 +10,7 @@ class MinuteRushConfigTest {
 		assertEquals(10, MinuteRushConfig.DEFAULT.targetScore());
 		assertEquals(60, MinuteRushConfig.DEFAULT.roundDurationSeconds());
 		assertEquals(com.edwinc125.minuterush.task.MatchDifficulty.PROGRESSIVE, MinuteRushConfig.DEFAULT.difficulty());
+		assertEquals(1500, MinuteRushConfig.DEFAULT.maxBorderSize());
 	}
 
 	@Test

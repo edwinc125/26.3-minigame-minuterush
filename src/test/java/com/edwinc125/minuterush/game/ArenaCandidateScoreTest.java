@@ -41,4 +41,11 @@ class ArenaCandidateScoreTest {
 		assertTrue(ArenaCandidateScore.shouldReevaluatePool(List.of(low, low, low, low, high)));
 		assertTrue(ArenaCandidateScore.shouldReevaluatePool(List.of(low, low, low, low, low)));
 	}
+
+	@Test
+	void rejectsLocationsWhoseCentreIsMostlyWater() {
+		assertTrue(ArenaCandidateScore.fromSamples(12, 20, 1, 10, 0, 16).isPresent());
+		assertTrue(ArenaCandidateScore.fromSamples(12, 20, 1, 10, 8, 16).isPresent());
+		assertFalse(ArenaCandidateScore.fromSamples(12, 20, 1, 10, 9, 16).isPresent());
+	}
 }
