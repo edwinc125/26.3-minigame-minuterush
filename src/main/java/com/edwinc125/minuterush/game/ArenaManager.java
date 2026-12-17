@@ -49,6 +49,18 @@ import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.server.level.ServerPlayer.RespawnConfig;
 
 public final class ArenaManager {
+	/** What arena preparation is doing now, shown in the boss bar. */
+	public enum Stage {
+		/** Building the new seed's noise and structure state, off the server thread. */
+		GENERATING_SEED,
+		/** Surveying candidate locations in the seed. */
+		SELECTING_LOCATION,
+		/** The best candidate was chosen and its match world is opening. */
+		LOCATION_FOUND,
+		/** Generating the chunks around the chosen location. */
+		GENERATING_TERRAIN
+	}
+
 	private final MinecraftServer server;
 	private final Map<UUID, BlockPos> frozenPositions = new HashMap<>();
 	private final Map<UUID, BlockPos> pendingInitialPlacements = new HashMap<>();
@@ -66,6 +78,12 @@ public final class ArenaManager {
 	private static final int MAX_ARENA_CANDIDATES = ArenaCandidateScore.POOL_SIZE;
 	private static final int MAX_CANDIDATE_SCANS_IN_FLIGHT = 2;
 	private static final int MAX_CANDIDATE_ATTEMPTS = 50;
+	/** How long "Location found" stays in the boss bar before terrain generation starts. */
+	private static final int LOCATION_FOUND_TICKS = 20;
+	/** Joining or rejoining players are moved to the arena after this many ticks, once their client has loaded. */
+	private static final int ARRIVAL_DELAY_TICKS = 10;
+	/** Chunk radius kept loaded around the arena centre, so generated chunks are not unloaded before players arrive. */
+	private static final int ARENA_TICKET_RADIUS = Math.max(ARENA_CHUNK_WIDTH, ARENA_CHUNK_DEPTH) / 2;
 	private boolean originalKeepInventory;
 	private boolean keepInventoryCaptured;
 	private boolean preparing;
@@ -94,6 +112,19 @@ public final class ArenaManager {
 	/** The dimension this match is played in, once a location has been chosen. */
 	private MatchWorld matchWorld;
 	private net.minecraft.world.Difficulty matchDifficulty = net.minecraft.world.Difficulty.EASY;
+	private Stage stage = Stage.GENERATING_SEED;
+	/** Ticks left showing "Location found" before chunk loading starts; 0 when none is pending. */
+	private int chunkLoadDelay;
+	/** Bumped whenever a seed request is superseded, so a stale seed is ignored when it arrives. */
+	private int seedRequest;
+	/** A location was just chosen and not yet announced; see {@link #takeLocationAnnouncement()}. */
+	private ArenaCandidate locationToAnnounce;
+	/** Participants waiting to be moved into the arena, one per tick, so arrivals don't all land on one tick. */
+	private final java.util.ArrayDeque<UUID> placementQueue = new java.util.ArrayDeque<>();
+	/** Where each participant starts in the arena; also where a participant who ends up outside it is sent back. */
+	private final Map<UUID, BlockPos> assignedPositions = new HashMap<>();
+	/** Players who joined or rejoined mid-match and still need moving into the arena, with ticks left to wait. */
+	private final Map<UUID, Integer> pendingArrivals = new HashMap<>();
 
 	public ArenaManager(MinecraftServer server) {
 		this.server = server;
@@ -109,6 +140,26 @@ public final class ArenaManager {
 
 	public int generatedChunks() {
 		return loadedChunks.get();
+	}
+
+	public Stage stage() {
+		return stage;
+	}
+
+	/** Candidate locations surveyed and kept so far, out of {@link #candidatesNeeded()}. */
+	public int candidatesSurveyed() {
+		return Math.min(candidatePool.size(), MAX_ARENA_CANDIDATES);
+	}
+
+	public int candidatesNeeded() {
+		return MAX_ARENA_CANDIDATES;
+	}
+
+	/** The location chosen since the last call, to announce once, or null. */
+	ArenaCandidate takeLocationAnnouncement() {
+		ArenaCandidate candidate = locationToAnnounce;
+		locationToAnnounce = null;
+		return candidate;
 	}
 
 	public int totalChunks() {
@@ -139,21 +190,46 @@ public final class ArenaManager {
 			spectator.setGameMode(GameType.SPECTATOR);
 		}
 		keepInventoryCaptured = false;
-		surveyor = ArenaSurveyor.forSeed(server, candidateRandom.nextLong());
+		requestSeed();
 		LobbyReturns returns = lobbyReturns();
 		for (ServerPlayer player : players) {
-			returns.add(player.getUUID(), GameType.SURVIVAL);
+			returns.add(player.getUUID(), LOBBY_GAME_MODE);
 		}
 		for (ServerPlayer spectator : spectatorPlayers) {
-			returns.add(spectator.getUUID(), originalGameModes.getOrDefault(spectator.getUUID(), GameType.SURVIVAL));
+			returns.add(spectator.getUUID(), originalGameModes.getOrDefault(spectator.getUUID(), LOBBY_GAME_MODE));
 		}
 		totalChunks = ARENA_CHUNK_WIDTH * ARENA_CHUNK_DEPTH;
 		loadedChunks.set(0);
 		failedChunks.set(0);
 		preparing = true;
 		ready = false;
-		freeze(players);
-		maintainCandidatePool();
+		// Players wait in the lobby, free to move, while the arena is prepared; they are frozen only once placed.
+	}
+
+	/**
+	 * Builds the survey state for a new random seed on a background thread (building the noise for a seed takes
+	 * long enough to cause a hitch on the server thread), then starts surveying candidates in it.
+	 */
+	private void requestSeed() {
+		surveyor = null;
+		stage = Stage.GENERATING_SEED;
+		int request = ++seedRequest;
+		long seed = candidateRandom.nextLong();
+		CompletableFuture.supplyAsync(() -> ArenaSurveyor.forSeed(server, seed), Util.backgroundExecutor())
+			.whenComplete((next, error) -> server.execute(() -> {
+				if (request != seedRequest || !preparing) {
+					return;
+				}
+				if (error != null || next == null) {
+					com.mojang.logging.LogUtils.getLogger().error("Minute Rush could not build the match seed", error);
+					preparationFailure = "Arena selection failed: the match seed could not be generated.";
+					preparing = false;
+					return;
+				}
+				surveyor = next;
+				stage = Stage.SELECTING_LOCATION;
+				maintainCandidatePool();
+			}));
 	}
 
 	/**
@@ -171,6 +247,9 @@ public final class ArenaManager {
 		return (preparing || ready) && (spectators.contains(player)
 			|| participants.stream().anyMatch(participant -> participant.getUUID().equals(player)));
 	}
+
+	/** Players' game mode in the lobby: adventure, so lobby items and the lobby itself can't be built on. */
+	public static final GameType LOBBY_GAME_MODE = GameType.ADVENTURE;
 
 	public static void registerTaskBlock(ServerLevel level, BlockPos position) {
 		TASK_BLOCKS.computeIfAbsent(level, ignored -> new HashSet<>()).add(position.immutable());
@@ -191,7 +270,16 @@ public final class ArenaManager {
 		if (!preparing) {
 			return;
 		}
+		if (surveyor == null && initialCandidateSelection) {
+			return; // The seed is still being generated.
+		}
 		maintainCandidatePool();
+		if (chunkLoadDelay > 0) {
+			if (--chunkLoadDelay == 0) {
+				startChunkLoading(matchWorld.level());
+			}
+			return;
+		}
 		if (!chunkLoadingStarted) {
 			boolean poolReady = initialCandidateSelection
 				? candidatePool.size() == MAX_ARENA_CANDIDATES
@@ -223,7 +311,7 @@ public final class ArenaManager {
 	}
 
 	private void maintainCandidatePool() {
-		if (!preparing || !initialCandidateSelection) {
+		if (!preparing || !initialCandidateSelection || surveyor == null) {
 			return;
 		}
 		if (!lowScoreReevaluationUsed && ArenaCandidateScore.shouldReevaluatePool(
@@ -232,7 +320,8 @@ public final class ArenaManager {
 			candidateAttempts = 0;
 			lowScoreReevaluationUsed = true;
 			// A new seed is free, so the redraw looks at a whole new world rather than more of the same one.
-			surveyor = ArenaSurveyor.forSeed(server, candidateRandom.nextLong());
+			requestSeed();
+			return;
 		}
 
 		while (candidatePool.size() + candidatePool.inFlight() < MAX_ARENA_CANDIDATES
@@ -282,6 +371,8 @@ public final class ArenaManager {
 		centerZ = center.getZ();
 		survey = selectedCandidate.survey();
 		initialCandidateSelection = false;
+		stage = Stage.LOCATION_FOUND;
+		locationToAnnounce = selectedCandidate;
 		loadedChunks.set(0);
 		failedChunks.set(0);
 		totalChunks = ARENA_CHUNK_WIDTH * ARENA_CHUNK_DEPTH;
@@ -301,7 +392,9 @@ public final class ArenaManager {
 				return;
 			}
 		}
-		startChunkLoading(matchWorld.level());
+		// Chunk loading starts after a short pause, so players can read "Location found" in the boss bar.
+		chunkLoadingStarted = true;
+		chunkLoadDelay = LOCATION_FOUND_TICKS;
 	}
 
 	/**
@@ -345,19 +438,21 @@ public final class ArenaManager {
 				position = new BlockPos(centerX, 80, centerZ);
 			}
 			frozenPositions.put(player.getUUID(), position);
-			ServerPlayer online = server.getPlayerList().getPlayer(player.getUUID());
-			if (online == null) {
+			assignedPositions.put(player.getUUID(), position);
+			if (server.getPlayerList().getPlayer(player.getUUID()) == null) {
 				pendingInitialPlacements.put(player.getUUID(), position);
 			} else {
-				placeParticipant(online, position);
+				placementQueue.add(player.getUUID());
 			}
 		}
+		// Spectators have nothing to reset and arrive with the first participant.
 		for (UUID spectatorId : spectators) {
 			ServerPlayer spectator = server.getPlayerList().getPlayer(spectatorId);
 			if (spectator != null) {
 				sendSpectatorToArena(spectator);
 			}
 		}
+		tickArrivals();
 		// The match world's own clock starts at day (see MatchWorld), so the lobby's time is left alone.
 	}
 
@@ -369,6 +464,49 @@ public final class ArenaManager {
 		player.setRespawnPosition(new RespawnConfig(
 			LevelData.RespawnData.of(level.dimension(), position, 0.0f, 0.0f), true), true);
 		player.setGameMode(GameType.SURVIVAL);
+		if (frozenPositions.containsKey(player.getUUID())) {
+			player.setDeltaMovement(0, 0, 0);
+			player.setNoGravity(true);
+			applyFreezeEffects(player);
+		}
+	}
+
+	/**
+	 * Moves waiting players into the arena: queued participants one per tick (each arrival resets the player and
+	 * starts sending them a new dimension, which adds up with many players), and players who joined mid-match
+	 * once their client has had a moment to load. Call every tick while a match runs.
+	 */
+	public void tickArrivals() {
+		while (!placementQueue.isEmpty()) {
+			UUID id = placementQueue.poll();
+			ServerPlayer player = server.getPlayerList().getPlayer(id);
+			BlockPos position = frozenPositions.getOrDefault(id, assignedPositions.get(id));
+			if (player != null && position != null) {
+				placeParticipant(player, position);
+				break;
+			}
+		}
+		if (pendingArrivals.isEmpty() || !ready) {
+			return;
+		}
+		pendingArrivals.replaceAll((id, ticks) -> ticks - 1);
+		pendingArrivals.entrySet().removeIf(entry -> {
+			if (entry.getValue() > 0) {
+				return false;
+			}
+			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+			if (player == null || player.level() == matchLevel()) {
+				return true;
+			}
+			if (spectators.contains(entry.getKey())) {
+				sendSpectatorToArena(player);
+			} else {
+				BlockPos position = assignedPositions.getOrDefault(entry.getKey(), arenaSpawn());
+				player.teleportTo(matchLevel(), position.getX() + 0.5, position.getY(), position.getZ() + 0.5,
+					Set.of(), player.getYRot(), player.getXRot(), true);
+			}
+			return true;
+		});
 	}
 
 	/** Gives every participant the same start: empty inventory, full health and hunger, no effects. */
@@ -405,9 +543,11 @@ public final class ArenaManager {
 	}
 
 	public void holdFrozen() {
+		ServerLevel level = matchLevel();
 		for (ServerPlayer player : participants) {
 			BlockPos position = frozenPositions.get(player.getUUID());
-			if (position != null) {
+			// Players still queued for placement are in the lobby: don't pull them to arena coordinates there.
+			if (position != null && player.level() == level) {
 				player.teleportTo(position.getX() + 0.5, position.getY(), position.getZ() + 0.5);
 				player.setDeltaMovement(0, 0, 0);
 			}
@@ -432,7 +572,11 @@ public final class ArenaManager {
 		participants.add(player);
 		BlockPos pendingPosition = pendingInitialPlacements.remove(player.getUUID());
 		if (pendingPosition != null) {
-			placeParticipant(player, pendingPosition);
+			placementQueue.add(player.getUUID());
+			return;
+		}
+		if (placementQueue.contains(player.getUUID())) {
+			return;
 		}
 		if (frozenPositions.containsKey(player.getUUID())) {
 			// Still in the pre-game freeze; they may have been offline when players were placed.
@@ -443,6 +587,10 @@ public final class ArenaManager {
 			player.setNoGravity(false);
 			clearFreezeEffects(player);
 		}
+		if (ready && player.level() != matchLevel()) {
+			// They came back outside the arena (e.g. in the lobby); send them back to their start position.
+			pendingArrivals.put(player.getUUID(), ARRIVAL_DELAY_TICKS);
+		}
 	}
 
 	public void addSpectator(ServerPlayer player) {
@@ -451,13 +599,19 @@ public final class ArenaManager {
 		lobbyReturns().add(player.getUUID(), originalGameModes.get(player.getUUID()));
 		player.setGameMode(GameType.SPECTATOR);
 		if (ready) {
-			sendSpectatorToArena(player);
+			// Moving a player to another dimension while they are still logging in can be lost, so wait a moment;
+			// tickArrivals moves them, and checks they really ended up in the arena.
+			pendingArrivals.put(player.getUUID(), ARRIVAL_DELAY_TICKS);
 		}
 		// Otherwise the arena is still generating; placeParticipants moves spectators once it is ready.
 	}
 
+	private BlockPos arenaSpawn() {
+		return preparedPositions.isEmpty() ? new BlockPos(centerX, 80, centerZ) : preparedPositions.get(0);
+	}
+
 	private void sendSpectatorToArena(ServerPlayer player) {
-		BlockPos spawn = preparedPositions.isEmpty() ? new BlockPos(centerX, 80, centerZ) : preparedPositions.get(0);
+		BlockPos spawn = arenaSpawn();
 		// Cross-dimension teleport, in case the spectator logged in elsewhere (e.g. the Nether).
 		player.teleportTo(matchLevel(), spawn.getX() + 0.5, spawn.getY() + 2, spawn.getZ() + 0.5,
 			Set.of(), player.getYRot(), player.getXRot(), true);
@@ -502,6 +656,9 @@ public final class ArenaManager {
 	}
 
 	public void tickModifiers() {
+		if (ready) {
+			tickArrivals();
+		}
 		if (keepInventoryUntil > 0 && server.overworld().getGameTime() >= keepInventoryUntil) {
 			restoreKeepInventory();
 			keepInventoryUntil = 0;
@@ -541,8 +698,8 @@ public final class ArenaManager {
 			player.removeAllEffects();
 			player.setNoGravity(false);
 			player.setGameMode(spectators.contains(player.getUUID())
-				? originalGameModes.getOrDefault(player.getUUID(), GameType.SURVIVAL)
-				: GameType.SURVIVAL);
+				? originalGameModes.getOrDefault(player.getUUID(), LOBBY_GAME_MODE)
+				: LOBBY_GAME_MODE);
 		}
 		enterLobbyDifficulty();
 		cleanupPlayers.clear();
@@ -613,6 +770,13 @@ public final class ArenaManager {
 		participants.clear();
 		preparedPositions.clear();
 		preparationGeneration.incrementAndGet();
+		seedRequest++;
+		stage = Stage.GENERATING_SEED;
+		chunkLoadDelay = 0;
+		locationToAnnounce = null;
+		placementQueue.clear();
+		assignedPositions.clear();
+		pendingArrivals.clear();
 		frozenPositions.clear();
 		pendingInitialPlacements.clear();
 		spectators.clear();
@@ -739,14 +903,19 @@ public final class ArenaManager {
 		selectedCandidate = null;
 		survey = null;
 		chunkLoadingStarted = false;
+		chunkLoadDelay = 0;
 		initialCandidateSelection = false;
-		freeze(participants);
-		maintainCandidatePool();
+		stage = Stage.SELECTING_LOCATION;
 	}
 
 	private void startChunkLoading(ServerLevel level) {
 		int generation = preparationGeneration.get();
 		chunkLoadingStarted = true;
+		stage = Stage.GENERATING_TERRAIN;
+		// Keep the arena loaded from now on. Without a ticket, chunks generated early could unload again before
+		// players arrive, and would have to be generated a second time just as everyone teleports in.
+		level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.FORCED,
+			new ChunkPos(centerX >> 4, centerZ >> 4), ARENA_TICKET_RADIUS);
 		int halfWidth = ARENA_CHUNK_WIDTH / 2;
 		int halfDepth = ARENA_CHUNK_DEPTH / 2;
 		for (int x = -halfWidth; x < ARENA_CHUNK_WIDTH - halfWidth; x++) {

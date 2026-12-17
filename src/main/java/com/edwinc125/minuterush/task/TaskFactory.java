@@ -73,7 +73,7 @@ public final class TaskFactory {
 
 	private static List<Selection> all(ServerLevel level, Random random) {
 		List<Selection> candidates = new ArrayList<>();
-		addBasicTasks(level, candidates);
+		addBasicTasks(level, candidates, random);
 		addLegacyTasks(level, candidates);
 		addDeathTasks(candidates);
 		addQuickfireTasks(candidates, random);
@@ -92,7 +92,7 @@ public final class TaskFactory {
 	public static List<Selection> category(ServerLevel level, String category) {
 		List<Selection> selections = new ArrayList<>();
 		switch (category) {
-			case "basic" -> addBasicTasks(level, selections);
+			case "basic" -> addBasicTasks(level, selections, new Random());
 			case "movement" -> movement(selections);
 			case "crafting" -> {
 				addLegacyTasks(level, selections);
@@ -122,7 +122,7 @@ public final class TaskFactory {
 			|| id.equals("block-attack-shield") || id.endsWith("-hit");
 	}
 
-	private static void addBasicTasks(ServerLevel level, List<Selection> candidates) {
+	private static void addBasicTasks(ServerLevel level, List<Selection> candidates, Random random) {
 		for (BasicTaskCatalog.Entry entry : BasicTaskCatalog.entries()) {
 			if (entry.block() != null) {
 				if (entry.mine()) {
@@ -135,8 +135,10 @@ public final class TaskFactory {
 				}
 			}
 			if (entry.collect()) {
-				candidates.add(new Selection("basic:" + entry.id() + ":collect",
-					new CollectItemTask(entry.item(), 2), entry.rarityWeight(), "collect"));
+				String id = "basic:" + entry.id() + ":collect";
+				candidates.add(new Selection(id,
+					new CollectItemTask(entry.item(), CollectCount.roll(random, TaskDifficulty.of(id))),
+					entry.rarityWeight(), "collect"));
 			}
 			if (entry.hold()) {
 				candidates.add(new Selection("basic:" + entry.id() + ":hold",
@@ -268,8 +270,8 @@ public final class TaskFactory {
 		candidates.add(new Selection("hit-zombie", new EntityEventTask("hit:zombie", "Hit a zombie")));
 		candidates.add(new Selection("hit-skeleton", new EntityEventTask("hit:skeleton", "Hit a skeleton")));
 		candidates.add(new Selection("hit-creeper", new EntityEventTask("hit:creeper", "Hit a creeper")));
-		candidates.add(new Selection("critical-hit", new EntityEventTask("combat:critical", "Deal a critical hit")));
-		candidates.add(new Selection("fall-damage", new EntityEventTask("damage:fall", "Take exactly 1 instance of fall damage")));
+		candidates.add(new Selection("critical-hit", new EntityEventTask("combat:critical", "Land a critical hit (attack while falling)")));
+		candidates.add(new Selection("fall-damage", new EntityEventTask("damage:fall", "Take fall damage")));
 		candidates.add(new Selection("cactus-damage", new EntityEventTask("damage:cactus", "Take cactus damage")));
 		candidates.add(new Selection("kill-hostile-mob", new EntityEventTask("kill:hostile", "Kill any hostile mob")));
 		candidates.add(new Selection("kill-animal", new EntityEventTask("kill:animal", "Kill any animal")));
@@ -280,8 +282,8 @@ public final class TaskFactory {
 		event(candidates, "fire-damage", "damage:fire", "Take fire damage");
 		event(candidates, "lava-damage", "damage:lava", "Take lava damage and survive");
 		event(candidates, "sweet-berry-damage", "damage:sweet-berry", "Take sweet berry bush damage");
-		event(candidates, "sprint-hit", "combat:sprint-hit", "Deal damage while sprinting");
-		event(candidates, "crouch-hit", "combat:crouch-hit", "Deal damage while crouching");
+		event(candidates, "sprint-hit", "combat:sprint-hit", "Hit a mob or player while sprinting");
+		event(candidates, "crouch-hit", "combat:crouch-hit", "Hit a mob or player while crouching");
 		event(candidates, "kill-zombie", "kill:zombie", "Kill a zombie");
 		event(candidates, "kill-skeleton", "kill:skeleton", "Kill a skeleton");
 		event(candidates, "kill-creeper", "kill:creeper", "Kill a creeper");
@@ -302,7 +304,7 @@ public final class TaskFactory {
 		event(candidates, "break-crouching", "block:break:crouch", "Break a block while crouching");
 		event(candidates, "open-door", "block:open:door", "Open a door");
 		event(candidates, "open-trapdoor", "block:open:trapdoor", "Open a trapdoor");
-		event(candidates, "toggle-campfire", "block:use:campfire", "Use a campfire");
+		event(candidates, "toggle-campfire", "block:use:campfire", "Right-click a campfire");
 		event(candidates, "enter-vehicle", "vehicle:enter", "Enter a vehicle");
 		event(candidates, "exit-vehicle", "vehicle:exit", "Exit a vehicle");
 		event(candidates, "climb-ladder", "climb:ladder", "Climb a ladder");
@@ -320,14 +322,14 @@ public final class TaskFactory {
 		itemUse(candidates, "use-fishing-rod", "Use a fishing rod", null, Items.FISHING_ROD);
 		itemUse(candidates, "use-flint-and-steel", "Use flint and steel", "use:flint-and-steel", Items.FLINT_AND_STEEL);
 		itemUse(candidates, "use-shears", "Use shears", "use:shears", Items.SHEARS);
-		itemUse(candidates, "use-hoe", "Use a hoe", "use:hoe", Items.WOODEN_HOE, Items.STONE_HOE,
+		itemUse(candidates, "use-hoe", "Till dirt or grass with a hoe", "use:hoe", Items.WOODEN_HOE, Items.STONE_HOE,
 			Items.COPPER_HOE, Items.IRON_HOE, Items.GOLDEN_HOE, Items.DIAMOND_HOE, Items.NETHERITE_HOE);
-		itemUse(candidates, "use-bucket", "Use a bucket", "use:bucket", Items.BUCKET, Items.WATER_BUCKET,
+		itemUse(candidates, "use-bucket", "Fill or empty a bucket", "use:bucket", Items.BUCKET, Items.WATER_BUCKET,
 			Items.LAVA_BUCKET);
 		itemUse(candidates, "use-lead", "Use a lead", "use:lead", Items.LEAD);
-		itemUse(candidates, "use-map", "Use a map", null, Items.MAP);
+		itemUse(candidates, "use-map", "Make a new map (use an empty map)", null, Items.MAP);
 		itemUse(candidates, "use-compass", "Use a compass", "use:compass", Items.COMPASS);
-		event(candidates, "use-shield", "use:shield", "Use a shield");
+		event(candidates, "use-shield", "use:shield", "Raise a shield");
 		event(candidates, "break-leaves", "block:break:leaves", "Break leaves");
 		event(candidates, "break-torch", "block:break:torch", "Break a torch");
 		event(candidates, "break-door", "block:break:door", "Break a door");
@@ -337,9 +339,9 @@ public final class TaskFactory {
 		event(candidates, "place-flower-pot", "block:place:flower-pot", "Place a flower pot");
 		// Seeds only have one use (planting), so their "item used" stat counts plantings. Carrots and potatoes
 		// can also be eaten, which raises the same stat, so those are detected by MinuteRushMod instead.
-		itemUse(candidates, "plant-seed", "Plant a seed", "block:place:seed", Items.WHEAT_SEEDS,
+		itemUse(candidates, "plant-seed", "Plant a seed, carrot or potato", "block:place:seed", Items.WHEAT_SEEDS,
 			Items.BEETROOT_SEEDS, Items.MELON_SEEDS, Items.PUMPKIN_SEEDS, Items.TORCHFLOWER_SEEDS, Items.PITCHER_POD);
-		event(candidates, "harvest-crop", "block:break:crop", "Harvest a crop");
+		event(candidates, "harvest-crop", "block:break:crop", "Harvest a fully grown crop");
 		event(candidates, "ring-bell", "block:use:bell", "Ring a bell");
 		event(candidates, "press-button-use", "block:use:button", "Press a button");
 		event(candidates, "pull-lever-use", "block:use:lever", "Pull a lever");
@@ -353,13 +355,18 @@ public final class TaskFactory {
 		event(candidates, "enter-water", "environment:enter-water", "Enter water");
 		event(candidates, "exit-water", "environment:exit-water", "Exit water");
 		event(candidates, "stand-powder-snow", "environment:powder-snow", "Stand in powder snow");
-		stat(candidates, "submerge-underwater", "Submerge underwater", Stats.CUSTOM, Stats.WALK_UNDER_WATER_ONE_CM, 1);
-		stat(candidates, "swim-underwater", "Swim underwater", Stats.CUSTOM,
-			Stats.WALK_UNDER_WATER_ONE_CM, blocks(1));
-		stat(candidates, "crouch-walk", "Crouch-walk for 10 blocks", Stats.CUSTOM, Stats.CROUCH_ONE_CM, 1000);
-		stat(candidates, "fall-five-blocks", "Fall at least five blocks", Stats.CUSTOM, Stats.FALL_ONE_CM, 500);
-		stat(candidates, "ride-boat", "Ride a boat", Stats.CUSTOM, Stats.BOAT_ONE_CM, 1);
-		stat(candidates, "climb-anything", "Climb 5 blocks", Stats.CUSTOM, Stats.CLIMB_ONE_CM, 500);
+		stat(candidates, "submerge-underwater", "Move while fully underwater", Stats.CUSTOM, Stats.WALK_UNDER_WATER_ONE_CM, 1);
+		// Sprint-swimming counts as swimming, not as moving underwater, in vanilla's stats; accept both.
+		candidates.add(new Selection("swim-underwater", new StatTask("Swim 1 block underwater", blocks(1),
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.WALK_UNDER_WATER_ONE_CM)
+				+ (player.isUnderWater() ? player.getStats().getValue(Stats.CUSTOM, Stats.SWIM_ONE_CM) : 0)),
+			1.0, "movement"));
+		stat(candidates, "crouch-walk", "Crouch-walk 10 blocks", Stats.CUSTOM, Stats.CROUCH_ONE_CM, 1000);
+		stat(candidates, "fall-five-blocks", "Fall 5 blocks in total", Stats.CUSTOM, Stats.FALL_ONE_CM, 500);
+		stat(candidates, "ride-boat", "Row a boat", Stats.CUSTOM, Stats.BOAT_ONE_CM, 1);
+		// Vanilla's climb stat only counts ladders, vines, scaffolding and other climbable blocks.
+		stat(candidates, "climb-anything", "Climb 5 blocks up a ladder, vines or scaffolding", Stats.CUSTOM,
+			Stats.CLIMB_ONE_CM, 500);
 		candidates.add(new Selection("eat-rotten-flesh", new ConsumeItemTask(Items.ROTTEN_FLESH)));
 		candidates.add(new Selection("eat-spider-eye", new ConsumeItemTask(Items.SPIDER_EYE)));
 		candidates.add(new Selection("eat-suspicious-stew", new ConsumeItemTask(Items.SUSPICIOUS_STEW)));
@@ -493,28 +500,27 @@ public final class TaskFactory {
 	}
 
 	private static void movement(List<Selection> candidates) {
-		candidates.add(new Selection("walk-25", new StatTask("Walk 25 blocks", 2500,
+		candidates.add(new Selection("walk-25", new StatTask("Walk 25 blocks (no sprinting or crouching)", 2500,
 			player -> player.getStats().getValue(Stats.CUSTOM, Stats.WALK_ONE_CM)), 1.0, "movement"));
-		candidates.add(new Selection("walk-50", new StatTask("Walk 50 blocks", 5000,
+		candidates.add(new Selection("walk-50", new StatTask("Walk 50 blocks (no sprinting or crouching)", 5000,
 			player -> player.getStats().getValue(Stats.CUSTOM, Stats.WALK_ONE_CM)), 1.0, "movement"));
 		candidates.add(new Selection("sprint-15", new SprintTask(15), 1.0, "movement"));
 		candidates.add(new Selection("sprint-25", new SprintTask(25), 1.0, "movement"));
-		candidates.add(new Selection("swim-20", new StatTask("Swim 20 blocks", blocks(20),
+		candidates.add(new Selection("swim-20", new StatTask("Sprint-swim 20 blocks", blocks(20),
 			player -> player.getStats().getValue(Stats.CUSTOM, Stats.SWIM_ONE_CM)), 1.0, "movement"));
-		candidates.add(new Selection("swim-40", new StatTask("Swim 40 blocks", blocks(40),
+		candidates.add(new Selection("swim-40", new StatTask("Sprint-swim 40 blocks", blocks(40),
 			player -> player.getStats().getValue(Stats.CUSTOM, Stats.SWIM_ONE_CM)), 1.0, "movement"));
 		candidates.add(new Selection("crouch-walk-10", new StatTask("Crouch-walk 10 blocks", 1000,
 			player -> player.getStats().getValue(Stats.CUSTOM, Stats.CROUCH_ONE_CM)), 1.0, "movement"));
 		candidates.add(new Selection("crouch-walk-15", new StatTask("Crouch-walk 15 blocks", 1500,
 			player -> player.getStats().getValue(Stats.CUSTOM, Stats.CROUCH_ONE_CM)), 1.0, "movement"));
-		candidates.add(new Selection("climb-8", new StatTask("Climb 8 blocks", 800,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.CLIMB_ONE_CM)), 1.0, "movement"));
-		candidates.add(new Selection("climb-15", new StatTask("Climb 15 blocks", 1500,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.CLIMB_ONE_CM)), 1.0, "movement"));
+		// Going up by any means (pillaring, stairs, a hill, ...); the ladder version is "climb-anything".
+		candidates.add(new Selection("climb-8", new RiseTask(8), 1.0, "movement"));
+		candidates.add(new Selection("climb-15", new RiseTask(15), 1.0, "movement"));
 		candidates.add(new Selection("travel-24", new TravelTask(24), 1.0, "movement"));
 		candidates.add(new Selection("travel-40", new TravelTask(40), 1.0, "movement"));
 		addDirectionalTravel(candidates);
-		candidates.add(new Selection("boat-20", new StatTask("Ride a boat for 20 blocks", 2000,
+		candidates.add(new Selection("boat-20", new StatTask("Row a boat 20 blocks", 2000,
 			player -> player.getStats().getValue(Stats.CUSTOM, Stats.BOAT_ONE_CM)), 1.0, "movement"));
 		candidates.add(new Selection("jump-5", new StatTask("Jump 5 times", 5,
 			player -> player.getStats().getValue(Stats.CUSTOM, Stats.JUMP)), 1.0, "movement"));

@@ -90,7 +90,7 @@ public enum TaskDifficulty {
 		"fall-damage", "cactus-damage", "projectile-damage", "sweet-berry-damage",
 		// Movement and environment
 		"jump", "jump-count", "jump-5", "walk-25", "walk-50", "sprint-15", "sprint-25", "swim-20", "swim-40",
-		"crouch-walk", "crouch-walk-10", "crouch-walk-15", "climb-8", "climb-15", "climb-anything", "travel-24",
+		"crouch-walk", "crouch-walk-10", "crouch-walk-15", "climb-8", "climb-15", "travel-24",
 		"travel-40", "travel-north-15", "travel-north-30", "travel-south-15", "travel-south-30", "travel-east-15",
 		"travel-east-30", "travel-west-15", "travel-west-30", "reach-y-50", "reach-y-100", "reach-y-120",
 		"reach-y-140", "fall-five-blocks", "fall-water", "enter-water", "exit-water", "submerge-underwater",
@@ -106,7 +106,7 @@ public enum TaskDifficulty {
 		// Blocks and items made from wood, stone or common drops
 		"open-door", "open-trapdoor", "break-door", "break-bed", "break-torch", "place-sign", "place-banner",
 		"place-flower-pot", "toggle-campfire", "extinguish-campfire", "enter-vehicle", "exit-vehicle", "ride-boat",
-		"boat-20", "climb-ladder", "climb-vines", "plant-seed", "harvest-crop", "press-button-use", "pull-lever-use",
+		"boat-20", "climb-ladder", "climb-vines", "climb-anything", "plant-seed", "harvest-crop", "press-button-use", "pull-lever-use",
 		"use-crafting-table", "open-chest", "open-barrel", "open-furnace", "open-crafting-table", "press-button",
 		"pull-lever", "step-on-pressure-plate", "hold-tool", "use-hoe", "throw-snowball", "throw-egg",
 		"feed-cow", "feed-pig", "feed-sheep", "feed-chicken", "eat-rotten-flesh", "eat-spider-eye",

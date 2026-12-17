@@ -38,6 +38,21 @@ record ArenaCandidateScore(int biomeDiversity, int structureCount, double landRa
 		return Optional.of(new ArenaCandidateScore(biomeDiversity, structureCount, landRatio, score));
 	}
 
+	/** Each of the three parts (biomes, structures, land) is worth up to this many of the 100 points. */
+	static final double PART_POINTS = 100.0 / 3.0;
+
+	double biomePoints() {
+		return Math.min(1.0, (double) biomeDiversity / BIOME_SCORE_CAP) * PART_POINTS;
+	}
+
+	double structurePoints() {
+		return Math.min(1.0, (double) structureCount / STRUCTURE_SCORE_CAP) * PART_POINTS;
+	}
+
+	double landPoints() {
+		return Math.min(1.0, Math.max(0.0, (landRatio - 0.5) / 0.5)) * PART_POINTS;
+	}
+
 	boolean isLow() {
 		return score < LOW_SCORE_CUTOFF;
 	}

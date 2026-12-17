@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.Set;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
@@ -65,8 +66,11 @@ public final class MinuteRushGame {
 	private boolean nextDouble;
 	/** Ticks into the double point bell cue, or -1 when it isn't playing. */
 	private int doubleCueTicks = -1;
-	private static final float[] DOUBLE_CUE_PITCHES = {1.0f, 1.26f, 1.5f, 2.0f};
-	private static final int DOUBLE_CUE_SPACING_TICKS = 4;
+	/** Five quick bell rings, rising, for a double point round. */
+	private static final float[] DOUBLE_CUE_PITCHES = {1.0f, 1.19f, 1.33f, 1.5f, 2.0f};
+	private static final int DOUBLE_CUE_SPACING_TICKS = 3;
+	/** Double point text swaps between gold and yellow this often, in ticks. */
+	private static final int DOUBLE_FLASH_TICKS = 4;
 	/** How often the standings in the action bar are resent; they fade after about 3 seconds. */
 	private static final int ACTION_BAR_INTERVAL_TICKS = 10;
 	/** The players getting comeback help (Speed, Haste and double points) this round. */
@@ -591,6 +595,10 @@ public final class MinuteRushGame {
 			return "Unknown or empty test category: " + category;
 		}
 		clearCategoryTest();
+		if (player.gameMode() == ArenaManager.LOBBY_GAME_MODE) {
+			// Lobby players are in adventure; tasks need survival. The lobby puts them back once the test ends.
+			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		}
 		testPlayer = player;
 		testCategory = category;
 		testSelections = selections;
@@ -647,13 +655,17 @@ public final class MinuteRushGame {
 		ticksSinceTaskAnnounced = 0;
 		Component announcement = Component.literal("New round: ");
 		if (doubleRound) {
-			announcement = Component.literal("DOUBLE POINTS! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+			announcement = doubleText("DOUBLE POINTS! ", 0)
 				.append(Component.literal("New round: ").withStyle(style -> style.withColor(ChatFormatting.WHITE)
 					.withBold(false)));
 		}
 		server.getPlayerList().broadcastSystemMessage(Component.empty().append(announcement)
 			.append(Component.literal(task.description() + " ")).append(voteSkipButton()), false);
-		title(doubleRound ? "DOUBLE POINTS" : "NEW TASK", task.description());
+		if (doubleRound) {
+			title(doubleText("DOUBLE POINTS", 0), Component.literal(task.description()).withStyle(ChatFormatting.WHITE));
+		} else {
+			title("NEW TASK", task.description());
+		}
 		playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 1.2f);
 		if (doubleRound) {
 			startDoubleCue();
@@ -681,8 +693,10 @@ public final class MinuteRushGame {
 			difficultyProgress.next(config.difficulty(), participants.size(), matchTicks));
 		nextDouble = config.doublePoints() && RoundPoints.rollDoubleRound(random, nextSelection.difficulty());
 		if (nextDouble) {
-			server.getPlayerList().broadcastSystemMessage(Component.literal(
-				"The next round is a DOUBLE POINT round! Lock in!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+			server.getPlayerList().broadcastSystemMessage(Component.literal("The next round is a ")
+				.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+				.append(doubleText("DOUBLE POINT", 0))
+				.append(Component.literal(" round! Lock in!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)),
 				false);
 			startDoubleCue();
 		}
@@ -702,8 +716,29 @@ public final class MinuteRushGame {
 		}
 		if (++doubleCueTicks >= DOUBLE_CUE_PITCHES.length * DOUBLE_CUE_SPACING_TICKS) {
 			doubleCueTicks = -1;
-			playSound(SoundEvents.PLAYER_LEVELUP, 0.8f, 1.6f);
 		}
+	}
+
+	/**
+	 * Double point text with its letters alternating between gold and yellow, so it stands out from the usual
+	 * gold messages. {@code phase} swaps which colour comes first; changing it over time makes the text flash.
+	 */
+	static MutableComponent doubleText(String text, int phase) {
+		MutableComponent result = Component.empty();
+		int letter = phase;
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			ChatFormatting color = letter % 2 == 0 ? ChatFormatting.GOLD : ChatFormatting.YELLOW;
+			result.append(Component.literal(String.valueOf(c)).withStyle(ChatFormatting.BOLD, color));
+			if (c != ' ') {
+				letter++;
+			}
+		}
+		return result;
+	}
+
+	private int doubleFlashPhase() {
+		return (server.getTickCount() / DOUBLE_FLASH_TICKS) % 2;
 	}
 
 	/** Discussion #23: the leader, your score and your place, in the action bar, for anyone who can't see the sidebar. */
@@ -716,10 +751,48 @@ public final class MinuteRushGame {
 			? playerNames.getOrDefault(winStreak.holder(), "?") + " on a " + winStreak.count() + "-win streak"
 			: null;
 		for (ServerPlayer player : activePlayers()) {
+			Standings.Line line = Standings.line(participantScores, playerNames, player.getUUID());
 			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
-				Component.literal(Standings.actionBar(participantScores, playerNames, player.getUUID(), streak))
-					.withStyle(ChatFormatting.YELLOW)));
+				standingsText(line, streak, comebackPlayers.contains(player.getUUID())
+					&& state == MatchState.ROUND_ACTIVE)));
 		}
+	}
+
+	/**
+	 * The action bar standings, coloured by part: labels gray, the leader gold, your score green when you lead and
+	 * aqua otherwise, your place gold/white/red for first/middle/last, and extras (streak, comeback, double points)
+	 * in their own colours.
+	 */
+	private Component standingsText(Standings.Line line, String streak, boolean comeback) {
+		Component separator = Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY);
+		MutableComponent text = Component.empty();
+		if (state == MatchState.ROUND_ACTIVE && doubleRound) {
+			text.append(doubleText("2×", doubleFlashPhase())).append(separator);
+		}
+		text.append(Component.literal("Leader: ").withStyle(ChatFormatting.GRAY))
+			.append(Component.literal(line.leader()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+			.append(Component.literal(" - ").withStyle(ChatFormatting.DARK_GRAY))
+			.append(Component.literal(String.valueOf(line.top())).withStyle(ChatFormatting.YELLOW))
+			.append(separator)
+			.append(Component.literal("You: ").withStyle(ChatFormatting.GRAY))
+			.append(Component.literal(line.own() + "/" + config.targetScore())
+				.withStyle(line.rank() == 1 ? ChatFormatting.GREEN : ChatFormatting.AQUA, ChatFormatting.BOLD))
+			.append(Component.literal(" - ").withStyle(ChatFormatting.DARK_GRAY))
+			.append(Component.literal(Standings.ordinal(line.rank()) + "/" + line.players())
+				.withStyle(placeColor(line)));
+		if (comeback) {
+			text.append(separator).append(Component.literal("Comeback 2×").withStyle(ChatFormatting.GREEN));
+		}
+		if (streak != null) {
+			text.append(separator).append(Component.literal(streak).withStyle(ChatFormatting.LIGHT_PURPLE));
+		}
+		return text;
+	}
+
+	private static ChatFormatting placeColor(Standings.Line line) {
+		if (line.rank() == 1) return ChatFormatting.GOLD;
+		if (line.players() > 1 && line.rank() == line.players()) return ChatFormatting.RED;
+		return ChatFormatting.WHITE;
 	}
 
 	private void tickCategoryTest() {
@@ -795,14 +868,26 @@ public final class MinuteRushGame {
 		int second = Math.max(1, (intermissionTicks + 19) / 20);
 		if (elapsed >= 40 && second != lastIntermissionSecond) {
 			int seconds = Math.max(1, Math.min(3, (intermissionTicks + 19) / 20));
-			title(Integer.toString(seconds), nextDouble ? "DOUBLE POINTS round!" : "Next round");
+			if (nextDouble) {
+				title(Component.literal(Integer.toString(seconds)).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+					doubleText("DOUBLE POINTS", seconds).append(Component.literal(" round!")
+						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
+			} else {
+				title(Integer.toString(seconds), "Next round");
+			}
 			if (second != lastIntermissionSecond) {
 				playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.0f,
 					countdownPitch(seconds));
 			}
 			lastIntermissionSecond = second;
 		} else if (elapsed < 40 && lastIntermissionSecond != 0) {
-			title("Round complete", nextDouble ? intermissionMessage + " Next: DOUBLE POINTS!" : intermissionMessage);
+			if (nextDouble) {
+				title(Component.literal("Round complete").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+					Component.literal(intermissionMessage + " Next: ").withStyle(ChatFormatting.WHITE)
+						.append(doubleText("DOUBLE POINTS!", 0)));
+			} else {
+				title("Round complete", intermissionMessage);
+			}
 			lastIntermissionSecond = 0;
 		}
 		updatePresentation();
@@ -862,13 +947,16 @@ public final class MinuteRushGame {
 	}
 
 	private void title(String title, String subtitle) {
+		title(Component.literal(title).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+			Component.literal(subtitle).withStyle(ChatFormatting.WHITE));
+	}
+
+	private void title(Component title, Component subtitle) {
 		for (ServerPlayer player : activePlayers()) {
 			player.connection.send(new ClientboundSetTitlesAnimationPacket(
 				TitleTimings.FADE_IN_TICKS, TitleTimings.STAY_TICKS, TitleTimings.FADE_OUT_TICKS));
-			player.connection.send(new ClientboundSetTitleTextPacket(
-				Component.literal(title).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
-			player.connection.send(new ClientboundSetSubtitleTextPacket(
-				Component.literal(subtitle).withStyle(ChatFormatting.WHITE)));
+			player.connection.send(new ClientboundSetTitleTextPacket(title));
+			player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
 		}
 	}
 
@@ -893,21 +981,26 @@ public final class MinuteRushGame {
 			|| state == MatchState.PRE_GAME_COUNTDOWN);
 		bossbar.setColor((state == MatchState.ROUND_ACTIVE && doubleRound) || doubleAhead
 			? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.BLUE);
-		String nextRound = doubleAhead ? "DOUBLE POINTS round in " : "Next round in ";
+		int flash = doubleFlashPhase();
 		if (state == MatchState.ROUND_ACTIVE && ticksRemaining > 0) {
-			bossbar.setName(Component.literal((doubleRound ? "2× POINTS  |  " : "") + task.description()
-					+ "  |  " + timeScore() + "s")
-				.withStyle(taskColor(currentTaskDifficulty), ChatFormatting.BOLD));
+			MutableComponent name = Component.empty();
+			if (doubleRound) {
+				name.append(doubleText("2× POINTS", flash))
+					.append(Component.literal("  |  ").withStyle(ChatFormatting.DARK_GRAY));
+			}
+			name.append(Component.literal(task.description()).withStyle(taskColor(currentTaskDifficulty),
+					ChatFormatting.BOLD))
+				.append(Component.literal("  |  ").withStyle(ChatFormatting.DARK_GRAY))
+				.append(Component.literal(timeScore() + "s").withStyle(timeColor(), ChatFormatting.BOLD));
+			bossbar.setName(name);
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				(float) ticksRemaining / (config.roundDurationSeconds() * 20.0f))));
 		} else if (state == MatchState.COUNTDOWN || state == MatchState.PRE_GAME_COUNTDOWN) {
-			bossbar.setName(Component.literal(nextRound + Math.max(1, (countdownTicks + 19) / 20) + "s")
-				.withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+			bossbar.setName(nextRoundName(doubleAhead, Math.max(1, (countdownTicks + 19) / 20), flash));
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				countdownTicks / (float) (config.preGameCountdownSeconds() * 20))));
 		} else if (state == MatchState.INTERMISSION) {
-			bossbar.setName(Component.literal(nextRound + Math.max(1, (intermissionTicks + 19) / 20) + "s")
-				.withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+			bossbar.setName(nextRoundName(doubleAhead, Math.max(1, (intermissionTicks + 19) / 20), flash));
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				intermissionTicks / (float) (config.interRoundBreakSeconds() * 20))));
 		} else if (state == MatchState.MATCH_OVER) {
@@ -918,6 +1011,25 @@ public final class MinuteRushGame {
 		}
 
 		ScoreboardDisplay.refresh(server, this);
+	}
+
+	private static Component nextRoundName(boolean doubleAhead, int seconds, int flash) {
+		MutableComponent name = Component.empty();
+		if (doubleAhead) {
+			name.append(doubleText("DOUBLE POINTS", flash))
+				.append(Component.literal(" round in ").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+		} else {
+			name.append(Component.literal("Next round in ").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+		}
+		return name.append(Component.literal(seconds + "s").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD));
+	}
+
+	/** The round timer turns from white to yellow to red as time runs out. */
+	private ChatFormatting timeColor() {
+		int seconds = timeScore();
+		if (seconds <= 10) return ChatFormatting.RED;
+		if (seconds <= 20) return ChatFormatting.YELLOW;
+		return ChatFormatting.WHITE;
 	}
 
 	static ChatFormatting taskColor(TaskDifficulty difficulty) {
@@ -1168,10 +1280,75 @@ public final class MinuteRushGame {
 			bossbar.addPlayer(player);
 		}
 		bossbar.setVisible(true);
-		bossbar.setName(Component.literal("Generating Arena... " + arena.generatedChunks() + "/" + arena.totalChunks())
-			.withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
-		bossbar.setProgress(arena.totalChunks() == 0 ? 0.0f
-			: Math.min(1.0f, arena.generatedChunks() / (float) arena.totalChunks()));
+		bossbar.setColor(BossEvent.BossBarColor.BLUE);
+		announceLocation();
+		String text;
+		float progress;
+		switch (arena.stage()) {
+			case GENERATING_SEED -> {
+				text = "Generating seed...";
+				progress = 0.0f;
+			}
+			case SELECTING_LOCATION -> {
+				text = "Selecting location (" + arena.candidatesSurveyed() + "/" + arena.candidatesNeeded() + ")";
+				progress = arena.candidatesSurveyed() / (float) arena.candidatesNeeded();
+			}
+			case LOCATION_FOUND -> {
+				text = "Location found!";
+				progress = 1.0f;
+			}
+			default -> {
+				text = "Generating terrain (" + arena.generatedChunks() + "/" + arena.totalChunks() + ")";
+				progress = arena.totalChunks() == 0 ? 0.0f
+					: Math.min(1.0f, arena.generatedChunks() / (float) arena.totalChunks());
+			}
+		}
+		bossbar.setName(Component.literal(text).withStyle(arena.stage() == ArenaManager.Stage.LOCATION_FOUND
+			? ChatFormatting.GREEN : ChatFormatting.YELLOW, ChatFormatting.BOLD));
+		bossbar.setProgress(Math.max(0.0f, Math.min(1.0f, progress)));
+	}
+
+	/**
+	 * Tells everyone the chosen location's score once it is picked; operators also get the breakdown and the
+	 * coordinates.
+	 */
+	private void announceLocation() {
+		ArenaCandidate location = arena.takeLocationAnnouncement();
+		if (location == null) {
+			return;
+		}
+		ArenaCandidateScore score = location.score();
+		Component summary = Component.literal("Location found! ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
+			.append(Component.literal("Score: ").withStyle(style -> style.withBold(false)
+				.withColor(ChatFormatting.GRAY)))
+			.append(Component.literal(Math.round(score.score()) + "/100").withStyle(style -> style.withBold(true)
+				.withColor(scoreColor(score.score()))));
+		Component breakdown = Component.literal("Score breakdown: ").withStyle(ChatFormatting.GRAY)
+			.append(breakdownPart("biomes", score.biomeDiversity() + "", score.biomePoints()))
+			.append(Component.literal(", ").withStyle(ChatFormatting.DARK_GRAY))
+			.append(breakdownPart("structures", score.structureCount() + "", score.structurePoints()))
+			.append(Component.literal(", ").withStyle(ChatFormatting.DARK_GRAY))
+			.append(breakdownPart("land", Math.round(score.landRatio() * 100) + "%", score.landPoints()))
+			.append(Component.literal(" at " + location.center().getX() + ", " + location.center().getZ())
+				.withStyle(ChatFormatting.DARK_GRAY));
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			player.sendSystemMessage(summary);
+			if (server.getPlayerList().isOp(player.nameAndId())) {
+				player.sendSystemMessage(breakdown);
+			}
+		}
+	}
+
+	private static Component breakdownPart(String label, String value, double points) {
+		return Component.literal(label + " " + value + " ").withStyle(ChatFormatting.GRAY)
+			.append(Component.literal("(" + Math.round(points) + "/" + Math.round(ArenaCandidateScore.PART_POINTS) + ")")
+				.withStyle(ChatFormatting.AQUA));
+	}
+
+	private static ChatFormatting scoreColor(double score) {
+		if (score >= 75) return ChatFormatting.GREEN;
+		if (score >= ArenaCandidateScore.LOW_SCORE_CUTOFF) return ChatFormatting.YELLOW;
+		return ChatFormatting.RED;
 	}
 
 	public boolean handleLobbyItemUse(ServerPlayer player, net.minecraft.world.InteractionHand hand) {
@@ -1181,6 +1358,10 @@ public final class MinuteRushGame {
 		LobbyItems.Action action = LobbyItems.action(player.getItemInHand(hand));
 		if (action == LobbyItems.Action.NONE) {
 			return false;
+		}
+		if (action == LobbyItems.Action.CONFIG) {
+			com.edwinc125.minuterush.command.ConfigBook.open(player, config, isMatchInProgress());
+			return true;
 		}
 		switch (action) {
 			case READY -> {
@@ -1307,6 +1488,11 @@ public final class MinuteRushGame {
 			return;
 		}
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			// Survival players in the lobby go to adventure, so they can't place lobby items or break the lobby.
+			// Creative and spectator are left alone (operators building), as is anyone running a category test.
+			if (player.gameMode() == net.minecraft.world.level.GameType.SURVIVAL && !isCategoryTest(player)) {
+				player.setGameMode(ArenaManager.LOBBY_GAME_MODE);
+			}
 			LobbyItems.apply(player, lobbyReady.contains(player.getUUID()), lobbySpectators.contains(player.getUUID()));
 		}
 		ScoreboardDisplay.refresh(server, this);

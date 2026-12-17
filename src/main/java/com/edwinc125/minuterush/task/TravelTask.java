@@ -26,8 +26,10 @@ public final class TravelTask implements MinuteRushTask {
 
 	@Override
 	public String description() {
-		return "Travel " + ("any direction".equals(direction) ? "" : direction + " ")
-			+ (int) distance + " blocks";
+		if ("any direction".equals(direction)) {
+			return "Get " + (int) distance + " blocks away from where you start";
+		}
+		return "Go " + (int) distance + " blocks " + direction + " of where you start";
 	}
 
 	@Override

@@ -22,18 +22,25 @@ public final class Standings {
 	 */
 	public static String actionBar(Map<UUID, Integer> scores, Map<UUID, String> names, UUID viewer,
 			String streakText) {
+		Line line = line(scores, names, viewer);
+		String text = "Leader: " + line.leader() + " - " + line.top()
+			+ " | Your score: " + line.own() + " - " + ordinal(line.rank()) + "/" + line.players();
+		return streakText == null ? text : text + " | " + streakText;
+	}
+
+	/** The parts of the line, for building a coloured version of it. */
+	public record Line(String leader, int top, int own, int rank, int players) {}
+
+	public static Line line(Map<UUID, Integer> scores, Map<UUID, String> names, UUID viewer) {
 		int top = scores.values().stream().mapToInt(Integer::intValue).max().orElse(0);
 		List<String> leaders = scores.entrySet().stream()
 			.filter(entry -> entry.getValue() == top)
 			.map(entry -> names.getOrDefault(entry.getKey(), "?"))
 			.sorted(String.CASE_INSENSITIVE_ORDER)
 			.toList();
-		int own = scores.getOrDefault(viewer, 0);
 		String leader = leaders.isEmpty() ? "-" : leaders.size() > MAX_LEADER_NAMES ? leaders.size() + " players"
 			: WinnerNames.join(leaders);
-		String line = "Leader: " + leader + " - " + top
-			+ " | Your score: " + own + " - " + ordinal(rank(scores, viewer)) + "/" + scores.size();
-		return streakText == null ? line : line + " | " + streakText;
+		return new Line(leader, top, scores.getOrDefault(viewer, 0), rank(scores, viewer), scores.size());
 	}
 
 	/** 1 + the number of players with a strictly higher score, so tied players share a place. */
