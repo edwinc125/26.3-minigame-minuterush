@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "com.edwinc125.minuterush.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [
+		"EntityPortalMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

@@ -19,7 +19,7 @@ public record MinuteRushConfig(
 	public static final MinuteRushConfig DEFAULT = new MinuteRushConfig(10, 60);
 
 	public MinuteRushConfig(int targetScore, int roundDurationSeconds) {
-		this(targetScore, roundDurationSeconds, 5, 5, 20, 20, 5, 1000, 5, MatchDifficulty.PROGRESSIVE, true, true, true);
+		this(targetScore, roundDurationSeconds, 5, 5, 20, 20, 5, 1500, 5, MatchDifficulty.PROGRESSIVE, true, true, true);
 	}
 
 	public MinuteRushConfig {

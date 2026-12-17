@@ -66,7 +66,6 @@ public final class ArenaManager {
 	private static final int MAX_ARENA_CANDIDATES = ArenaCandidateScore.POOL_SIZE;
 	private static final int MAX_CANDIDATE_SCANS_IN_FLIGHT = 2;
 	private static final int MAX_CANDIDATE_ATTEMPTS = 50;
-	private WorldBorderSnapshot originalBorder;
 	private boolean originalKeepInventory;
 	private boolean keepInventoryCaptured;
 	private boolean preparing;
@@ -80,13 +79,6 @@ public final class ArenaManager {
 	private int cleanupDelayTicks;
 	private boolean cleanupTeleported;
 	private final List<ServerPlayer> cleanupPlayers = new ArrayList<>();
-	/**
-	 * Match players who were offline when the match ended, with the game mode to restore. Cleanup only reaches
-	 * online players, so these are sent back to the lobby when they reconnect. Survives resetPreparation.
-	 */
-	private final Map<UUID, GameType> pendingLobbyReturns = new HashMap<>();
-	/** Biome sample spacing in blocks; 16 gives ~4000 samples for a 1000-block border. */
-	private static final int SURVEY_STEP = 16;
 	private final ArenaCandidatePool<ArenaCandidate> candidatePool = new ArenaCandidatePool<>();
 	private final Random candidateRandom = new Random();
 	private int candidateAttempts;
@@ -96,7 +88,12 @@ public final class ArenaManager {
 	private ArenaCandidate selectedCandidate;
 	private String preparationFailure;
 	private volatile ArenaSurvey<Holder<Biome>> survey;
-	private int surveyRadius = 500;
+	private int surveyRadius = 750;
+	/** Terrain state of the seed new candidates are surveyed in; a new seed for each match. */
+	private ArenaSurveyor surveyor;
+	/** The dimension this match is played in, once a location has been chosen. */
+	private MatchWorld matchWorld;
+	private net.minecraft.world.Difficulty matchDifficulty = net.minecraft.world.Difficulty.EASY;
 
 	public ArenaManager(MinecraftServer server) {
 		this.server = server;
@@ -141,17 +138,38 @@ public final class ArenaManager {
 			spectators.add(spectator.getUUID());
 			spectator.setGameMode(GameType.SPECTATOR);
 		}
-		ServerLevel level = server.overworld();
-		originalBorder = WorldBorderSnapshot.capture(level.getWorldBorder());
-		originalKeepInventory = level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY);
-		keepInventoryCaptured = true;
+		keepInventoryCaptured = false;
+		surveyor = ArenaSurveyor.forSeed(server, candidateRandom.nextLong());
+		LobbyReturns returns = lobbyReturns();
+		for (ServerPlayer player : players) {
+			returns.add(player.getUUID(), GameType.SURVIVAL);
+		}
+		for (ServerPlayer spectator : spectatorPlayers) {
+			returns.add(spectator.getUUID(), originalGameModes.getOrDefault(spectator.getUUID(), GameType.SURVIVAL));
+		}
 		totalChunks = ARENA_CHUNK_WIDTH * ARENA_CHUNK_DEPTH;
 		loadedChunks.set(0);
 		failedChunks.set(0);
 		preparing = true;
 		ready = false;
 		freeze(players);
-		maintainCandidatePool(level);
+		maintainCandidatePool();
+	}
+
+	/**
+	 * The level the match is played in: the match world once one is open, otherwise the overworld (the lobby).
+	 */
+	public ServerLevel matchLevel() {
+		return matchWorld != null ? matchWorld.level() : server.overworld();
+	}
+
+	private LobbyReturns lobbyReturns() {
+		return server.overworld().getDataStorage().computeIfAbsent(LobbyReturns.TYPE);
+	}
+
+	private boolean inCurrentMatch(UUID player) {
+		return (preparing || ready) && (spectators.contains(player)
+			|| participants.stream().anyMatch(participant -> participant.getUUID().equals(player)));
 	}
 
 	public static void registerTaskBlock(ServerLevel level, BlockPos position) {
@@ -159,7 +177,7 @@ public final class ArenaManager {
 	}
 
 	public void clearTaskBlocks() {
-		ServerLevel level = server.overworld();
+		ServerLevel level = matchLevel();
 		Set<BlockPos> positions = TASK_BLOCKS.remove(level);
 		if (positions == null) {
 			return;
@@ -173,14 +191,13 @@ public final class ArenaManager {
 		if (!preparing) {
 			return;
 		}
-		ServerLevel level = server.overworld();
-		maintainCandidatePool(level);
+		maintainCandidatePool();
 		if (!chunkLoadingStarted) {
 			boolean poolReady = initialCandidateSelection
 				? candidatePool.size() == MAX_ARENA_CANDIDATES
 				: candidatePool.size() > 0;
 			if (poolReady) {
-				selectBestCandidate(level);
+				selectBestCandidate();
 			} else if (!initialCandidateSelection
 					|| (candidatePool.inFlight() == 0 && candidateAttempts >= MAX_CANDIDATE_ATTEMPTS)) {
 				preparationFailure = initialCandidateSelection
@@ -192,21 +209,20 @@ public final class ArenaManager {
 		}
 		generatedChunks = loadedChunks.get();
 		if (failedChunks.get() > 0) {
-			restartPreparation(level);
+			restartPreparation();
 			return;
 		}
 		if (loadedChunks.get() == totalChunks) {
-			if (prepareParticipantPositions(level)) {
-				level.getDataStorage().computeIfAbsent(ArenaHistory.TYPE).record(packChunk(centerX, centerZ));
+			if (prepareParticipantPositions(matchLevel())) {
 				preparing = false;
 				ready = true;
 			} else {
-				restartPreparation(level);
+				restartPreparation();
 			}
 		}
 	}
 
-	private void maintainCandidatePool(ServerLevel level) {
+	private void maintainCandidatePool() {
 		if (!preparing || !initialCandidateSelection) {
 			return;
 		}
@@ -215,20 +231,21 @@ public final class ArenaManager {
 			candidatePool.discardCandidates();
 			candidateAttempts = 0;
 			lowScoreReevaluationUsed = true;
+			// A new seed is free, so the redraw looks at a whole new world rather than more of the same one.
+			surveyor = ArenaSurveyor.forSeed(server, candidateRandom.nextLong());
 		}
 
-		ArenaHistory history = level.getDataStorage().computeIfAbsent(ArenaHistory.TYPE);
 		while (candidatePool.size() + candidatePool.inFlight() < MAX_ARENA_CANDIDATES
 				&& candidatePool.inFlight() < MAX_CANDIDATE_SCANS_IN_FLIGHT
 				&& candidateAttempts < MAX_CANDIDATE_ATTEMPTS) {
 			BlockPos center = nextCandidateCenter();
 			long key = packChunk(center.getX(), center.getZ());
 			candidateAttempts++;
-			if (history.contains(key) || !candidatePool.reserve(key)) {
+			if (!candidatePool.reserve(key)) {
 				continue;
 			}
 			int generation = candidatePool.generation();
-			evaluateCandidate(level, center).whenComplete((candidate, error) -> server.execute(() -> {
+			surveyor.evaluate(center, surveyRadius).whenComplete((candidate, error) -> server.execute(() -> {
 				if (!candidatePool.complete(generation, key, candidate)) {
 					return;
 				}
@@ -236,23 +253,26 @@ public final class ArenaManager {
 					com.mojang.logging.LogUtils.getLogger().warn("Minute Rush arena candidate survey failed", error);
 				}
 				if (preparing) {
-					maintainCandidatePool(server.overworld());
+					maintainCandidatePool();
 				}
 			}));
 		}
 	}
 
+	/**
+	 * A random centre 3,000 to 30,000 blocks from the match world's origin. Keeping clear of the origin keeps the
+	 * arena out of the middle of the world, where no strongholds generate.
+	 */
 	private BlockPos nextCandidateCenter() {
-		BlockPos lobby = server.getRespawnData().pos();
 		int distance = 3_000 + candidateRandom.nextInt(27_001);
 		double angle = candidateRandom.nextDouble() * Math.PI * 2.0;
 		return new BlockPos(
-			lobby.getX() + (int) Math.round(Math.cos(angle) * distance),
+			(int) Math.round(Math.cos(angle) * distance),
 			80,
-			lobby.getZ() + (int) Math.round(Math.sin(angle) * distance));
+			(int) Math.round(Math.sin(angle) * distance));
 	}
 
-	private void selectBestCandidate(ServerLevel level) {
+	private void selectBestCandidate() {
 		if (candidatePool.size() == 0) {
 			return;
 		}
@@ -266,172 +286,22 @@ public final class ArenaManager {
 		failedChunks.set(0);
 		totalChunks = ARENA_CHUNK_WIDTH * ARENA_CHUNK_DEPTH;
 		com.mojang.logging.LogUtils.getLogger().info(
-			"Minute Rush selected arena at {},{} (score {}, biomes {}, structures {}, land {}%)",
-			centerX, centerZ, Math.round(selectedCandidate.score().score()),
+			"Minute Rush selected arena at {},{} in seed {} (score {}, biomes {}, structures {}, land {}%)",
+			centerX, centerZ, selectedCandidate.seed(), Math.round(selectedCandidate.score().score()),
 			selectedCandidate.score().biomeDiversity(), selectedCandidate.score().structureCount(),
 			Math.round(selectedCandidate.score().landRatio() * 100));
-		startChunkLoading(level);
-	}
-
-	/**
-	 * Samples terrain and structure placement without loading chunks. The biome and terrain queries run on a
-	 * background worker, and the completed survey is retained for task availability if this candidate is selected.
-	 */
-	private CompletableFuture<ArenaCandidate> evaluateCandidate(ServerLevel level, BlockPos center) {
-		BiomeSource source = level.getChunkSource().getGenerator().getBiomeSource();
-		var generator = level.getChunkSource().getGenerator();
-		RandomState randomState = level.getChunkSource().randomState();
-		ChunkGeneratorStructureState structureState = level.getChunkSource().getGeneratorState();
-		List<StructureSet> villageSets = structureState.possibleStructureSets().stream()
-			.map(Holder::value)
-			.filter(set -> set.structures().stream().anyMatch(entry -> entry.structure().is(StructureTags.VILLAGE)))
-			.toList();
-		List<StructureSet> allSets = structureState.possibleStructureSets().stream().map(Holder::value).toList();
-		int cx = center.getX();
-		int cz = center.getZ();
-		int radius = surveyRadius;
-		int quartY = QuartPos.fromBlock(256);
-		return CompletableFuture.supplyAsync(() -> {
-			BiomeResolver resolver = source.createUncachedResolver(randomState);
-			ArenaSurvey<Holder<Biome>> next = new ArenaSurvey<>();
-			int waterSamples = 0;
-			int totalSamples = 0;
-			for (int dx = -radius; dx <= radius; dx += SURVEY_STEP) {
-				for (int dz = -radius; dz <= radius; dz += SURVEY_STEP) {
-					int x = cx + dx;
-					int z = cz + dz;
-					Holder<Biome> biome = resolver.getNoiseBiome(QuartPos.fromBlock(x), quartY, QuartPos.fromBlock(z));
-					next.addBiomeSample(biome, dx, dz);
-					int top = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, randomState);
-					NoiseColumn column = generator.getBaseColumn(x, z, level, randomState);
-					if (column.getBlock(top - 1).getFluidState().is(FluidTags.WATER)) {
-						waterSamples++;
-					}
-					totalSamples++;
-				}
-			}
-			next.markBiomesScanned();
-			findNearestVillage(next, villageSets, structureState, resolver, cx, cz, radius, quartY);
-			findUndergroundStructure(next, allSets, structureState, resolver, cx, cz, radius,
-				"ancient-city", BuiltinStructures.ANCIENT_CITY, -48);
-			findUndergroundStructure(next, allSets, structureState, resolver, cx, cz, radius,
-				"trial-chambers", BuiltinStructures.TRIAL_CHAMBERS, -24);
-			next.markStructuresScanned();
-			int structureCount = countPotentialStructures(allSets, structureState, resolver, cx, cz, radius, quartY);
-			return ArenaCandidateScore.fromSamples(next.biomeDiversity(), structureCount,
-				waterSamples, totalSamples)
-				.map(score -> new ArenaCandidate(center, next, score))
-				.orElse(null);
-		}, Util.backgroundExecutor());
-	}
-
-	private static int countPotentialStructures(List<StructureSet> sets, ChunkGeneratorStructureState state,
-			BiomeResolver resolver, int cx, int cz, int radius, int quartY) {
-		int count = 0;
-		for (StructureSet set : sets) {
-			if (!(set.placement() instanceof RandomSpreadStructurePlacement spread)) {
-				continue;
-			}
-			int spacing = spread.spacing();
-			int minX = Math.floorDiv((cx - radius) >> 4, spacing);
-			int maxX = Math.floorDiv((cx + radius) >> 4, spacing);
-			int minZ = Math.floorDiv((cz - radius) >> 4, spacing);
-			int maxZ = Math.floorDiv((cz + radius) >> 4, spacing);
-			for (int regionX = minX; regionX <= maxX; regionX++) {
-				for (int regionZ = minZ; regionZ <= maxZ; regionZ++) {
-					ChunkPos chunk = spread.getPotentialStructureChunk(state.getLevelSeed(),
-						regionX * spacing, regionZ * spacing);
-					if (ArenaSurvey.distance(chunk.getMiddleBlockX() - cx, chunk.getMiddleBlockZ() - cz) > radius
-							|| !spread.isStructureChunk(state, chunk.x(), chunk.z())) {
-						continue;
-					}
-					Holder<Biome> biome = resolver.getNoiseBiome(QuartPos.fromBlock(chunk.getMiddleBlockX()),
-						quartY, QuartPos.fromBlock(chunk.getMiddleBlockZ()));
-					if (set.structures().stream()
-							.anyMatch(entry -> entry.structure().value().biomes().contains(biome))) {
-						count++;
-					}
-				}
+		if (matchWorld == null || matchWorld.seed() != selectedCandidate.seed()) {
+			closeMatchWorld();
+			try {
+				matchWorld = MatchWorld.open(server, selectedCandidate.seed(), matchDifficulty);
+			} catch (RuntimeException error) {
+				com.mojang.logging.LogUtils.getLogger().error("Minute Rush could not create the match world", error);
+				preparationFailure = "Arena selection failed: the match world could not be created.";
+				preparing = false;
+				return;
 			}
 		}
-		return count;
-	}
-
-	// Candidate positions and a representative underground biome are predictions, not proof of generated structures.
-	private static void findUndergroundStructure(ArenaSurvey<Holder<Biome>> survey, List<StructureSet> sets,
-			ChunkGeneratorStructureState state, BiomeResolver resolver, int cx, int cz, int radius,
-			String id, ResourceKey<Structure> key, int y) {
-		for (StructureSet set : sets) {
-			if (!(set.placement() instanceof RandomSpreadStructurePlacement spread)
-					|| set.structures().stream().noneMatch(entry -> entry.structure().is(key))) continue;
-			int spacing = spread.spacing();
-			int minX = Math.floorDiv((cx - radius) >> 4, spacing);
-			int maxX = Math.floorDiv((cx + radius) >> 4, spacing);
-			int minZ = Math.floorDiv((cz - radius) >> 4, spacing);
-			int maxZ = Math.floorDiv((cz + radius) >> 4, spacing);
-			for (int x = minX; x <= maxX; x++) {
-				for (int z = minZ; z <= maxZ; z++) {
-					ChunkPos chunk = spread.getPotentialStructureChunk(state.getLevelSeed(), x * spacing, z * spacing);
-					int dx = chunk.getMiddleBlockX() - cx, dz = chunk.getMiddleBlockZ() - cz;
-					if (ArenaSurvey.distance(dx, dz) > radius || !spread.isStructureChunk(state, chunk.x(), chunk.z())) continue;
-					Holder<Biome> biome = resolver.getNoiseBiome(QuartPos.fromBlock(chunk.getMiddleBlockX()),
-						QuartPos.fromBlock(y), QuartPos.fromBlock(chunk.getMiddleBlockZ()));
-					if (set.structures().stream().anyMatch(entry -> entry.structure().is(key)
-							&& entry.structure().value().biomes().contains(biome))) {
-						survey.recordStructure(id, dx, dz);
-					}
-				}
-			}
-		}
-	}
-
-	/**
-	 * Predicts the nearest village the way world generation places them: each spacing x spacing chunk region
-	 * has one seed-determined candidate chunk, which gets a village if a village type in the set accepts the
-	 * biome there. Runs on the survey worker thread. Unlike /locate it does not load chunks; the trade-off is
-	 * that it can't see a village that later fails to fit the terrain, which is rare.
-	 */
-	private static void findNearestVillage(ArenaSurvey<Holder<Biome>> survey, List<StructureSet> villageSets,
-			ChunkGeneratorStructureState structureState, BiomeResolver resolver, int cx, int cz, int radius,
-			int quartY) {
-		long seed = structureState.getLevelSeed();
-		int bestDx = 0;
-		int bestDz = 0;
-		int best = ArenaSurvey.NONE;
-		for (StructureSet set : villageSets) {
-			if (!(set.placement() instanceof RandomSpreadStructurePlacement spread)) {
-				continue;
-			}
-			int spacing = spread.spacing();
-			int minRegionX = Math.floorDiv((cx - radius) >> 4, spacing);
-			int maxRegionX = Math.floorDiv((cx + radius) >> 4, spacing);
-			int minRegionZ = Math.floorDiv((cz - radius) >> 4, spacing);
-			int maxRegionZ = Math.floorDiv((cz + radius) >> 4, spacing);
-			for (int regionX = minRegionX; regionX <= maxRegionX; regionX++) {
-				for (int regionZ = minRegionZ; regionZ <= maxRegionZ; regionZ++) {
-					ChunkPos candidate = spread.getPotentialStructureChunk(seed, regionX * spacing, regionZ * spacing);
-					int dx = candidate.getMiddleBlockX() - cx;
-					int dz = candidate.getMiddleBlockZ() - cz;
-					int distance = ArenaSurvey.distance(dx, dz);
-					if (distance > radius || distance >= best
-							|| !spread.isStructureChunk(structureState, candidate.x(), candidate.z())) {
-						continue;
-					}
-					Holder<Biome> biome = resolver.getNoiseBiome(QuartPos.fromBlock(candidate.getMiddleBlockX()),
-						quartY, QuartPos.fromBlock(candidate.getMiddleBlockZ()));
-					if (set.structures().stream().anyMatch(entry -> entry.structure().value().biomes().contains(biome))) {
-						best = distance;
-						bestDx = dx;
-						bestDz = dz;
-					}
-				}
-			}
-		}
-		if (best == ArenaSurvey.NONE) {
-			survey.markNoVillage();
-		} else {
-			survey.setVillageOffset(bestDx, bestDz);
-		}
+		startChunkLoading(matchWorld.level());
 	}
 
 	/**
@@ -443,7 +313,7 @@ public final class ArenaManager {
 			ArenaSurvey<Holder<Biome>> current = survey;
 			String structure = taskId.endsWith("warden") ? "ancient-city" : "trial-chambers";
 			return current != null && current.hasStructureWithin(structure,
-				(int) (server.overworld().getWorldBorder().getSize() / 2));
+				(int) (matchLevel().getWorldBorder().getSize() / 2));
 		}
 		TaskRequirements.Requirement requirement = TaskRequirements.of(taskId);
 		if (requirement == null) {
@@ -453,7 +323,7 @@ public final class ArenaManager {
 		if (current == null) {
 			return false;
 		}
-		int halfSize = (int) (server.overworld().getWorldBorder().getSize() / 2);
+		int halfSize = (int) (matchLevel().getWorldBorder().getSize() / 2);
 		return requirement.isMet(biome -> current.hasBiomeWithin(biome, halfSize), current.hasVillageWithin(halfSize));
 	}
 
@@ -461,7 +331,7 @@ public final class ArenaManager {
 		if (!ready) {
 			return;
 		}
-		ServerLevel level = server.overworld();
+		ServerLevel level = matchLevel();
 		WorldBorder border = level.getWorldBorder();
 		border.setCenter(centerX, centerZ);
 		border.setSize(Math.min(config.maxBorderSize(),
@@ -488,13 +358,11 @@ public final class ArenaManager {
 				sendSpectatorToArena(spectator);
 			}
 		}
-		// 26.x uses world clocks with time markers, so let the vanilla command move the overworld clock.
-		server.getCommands().performPrefixedCommand(
-			server.createCommandSourceStack().withSuppressedOutput(), "time set day");
+		// The match world's own clock starts at day (see MatchWorld), so the lobby's time is left alone.
 	}
 
 	private void placeParticipant(ServerPlayer player, BlockPos position) {
-		ServerLevel level = server.overworld();
+		ServerLevel level = matchLevel();
 		resetForMatch(player);
 		player.teleportTo(level, position.getX() + 0.5, position.getY(), position.getZ() + 0.5,
 			Set.of(), player.getYRot(), player.getXRot(), true);
@@ -521,7 +389,7 @@ public final class ArenaManager {
 		if (!ready || preparing) {
 			return;
 		}
-		WorldBorder border = server.overworld().getWorldBorder();
+		WorldBorder border = matchLevel().getWorldBorder();
 		double target = Math.min(config.maxBorderSize(),
 			border.getSize() + config.borderExpansionBlocksPerSecond() / 20.0);
 		border.setSize(target);
@@ -580,6 +448,7 @@ public final class ArenaManager {
 	public void addSpectator(ServerPlayer player) {
 		originalGameModes.putIfAbsent(player.getUUID(), player.gameMode());
 		spectators.add(player.getUUID());
+		lobbyReturns().add(player.getUUID(), originalGameModes.get(player.getUUID()));
 		player.setGameMode(GameType.SPECTATOR);
 		if (ready) {
 			sendSpectatorToArena(player);
@@ -590,7 +459,7 @@ public final class ArenaManager {
 	private void sendSpectatorToArena(ServerPlayer player) {
 		BlockPos spawn = preparedPositions.isEmpty() ? new BlockPos(centerX, 80, centerZ) : preparedPositions.get(0);
 		// Cross-dimension teleport, in case the spectator logged in elsewhere (e.g. the Nether).
-		player.teleportTo(server.overworld(), spawn.getX() + 0.5, spawn.getY() + 2, spawn.getZ() + 0.5,
+		player.teleportTo(matchLevel(), spawn.getX() + 0.5, spawn.getY() + 2, spawn.getZ() + 0.5,
 			Set.of(), player.getYRot(), player.getXRot(), true);
 	}
 
@@ -599,33 +468,37 @@ public final class ArenaManager {
 	}
 
 	public void enableKeepInventory(int seconds) {
+		ServerLevel level = matchLevel();
 		if (!keepInventoryCaptured) {
-			originalKeepInventory = server.overworld().getGameRules()
+			originalKeepInventory = level.getGameRules()
 				.get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY);
 			keepInventoryCaptured = true;
 		}
-		server.overworld().getGameRules().set(
+		level.getGameRules().set(
 			net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, server);
 		keepInventoryUntil = Math.max(keepInventoryUntil, server.overworld().getGameTime() + seconds * 20L);
 	}
 
 	/**
-	 * Sets the Minecraft difficulty (issue #60): the match's difficulty while one runs, Peaceful in the lobby.
-	 * Forced, so it applies even if an operator locked the difficulty; a hardcore world stays on Hard regardless
-	 * (vanilla enforces that).
+	 * Sets the match's Minecraft difficulty (issue #60). It belongs to the match world only, so the lobby stays on
+	 * Peaceful during a match; before the match world exists the value is kept and applied when it opens.
 	 */
 	public void setGameDifficulty(net.minecraft.world.Difficulty difficulty) {
-		if (server.getWorldData().getDifficulty() != difficulty) {
-			server.setDifficulty(difficulty, true);
+		matchDifficulty = difficulty;
+		if (matchWorld != null) {
+			matchWorld.setDifficulty(difficulty);
 		}
 	}
 
 	/**
-	 * Puts the lobby on Peaceful, so no mobs spawn there between matches. Called at server start as well as after
-	 * each match, which also covers a server that stopped mid-match and kept the match's difficulty.
+	 * Puts the lobby on Peaceful, so no mobs spawn there. Forced, so it applies even if an operator locked the
+	 * difficulty; a hardcore world stays on Hard regardless (vanilla enforces that). Called at server start and
+	 * after each match, which also covers a server that last ran a version that changed the server difficulty.
 	 */
 	public void enterLobbyDifficulty() {
-		setGameDifficulty(net.minecraft.world.Difficulty.PEACEFUL);
+		if (server.getWorldData().getDifficulty() != net.minecraft.world.Difficulty.PEACEFUL) {
+			server.setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+		}
 	}
 
 	public void tickModifiers() {
@@ -652,13 +525,17 @@ public final class ArenaManager {
 			LevelData.RespawnData.of(level.dimension(), lobby, 0.0f, 0.0f), true);
 		if (!cleanupTeleported) {
 			for (ServerPlayer player : cleanupPlayers) {
-				player.teleportTo(lobby.getX() + 0.5, lobby.getY(), lobby.getZ() + 0.5);
+				// Cross-dimension: from the match world back to the lobby in the overworld.
+				player.teleportTo(level, lobby.getX() + 0.5, lobby.getY(), lobby.getZ() + 0.5,
+					Set.of(), player.getYRot(), player.getXRot(), true);
 			}
 			cleanupTeleported = true;
 			cleanupDelayTicks = 1;
 			return false;
 		}
+		LobbyReturns returns = lobbyReturns();
 		for (ServerPlayer player : cleanupPlayers) {
+			returns.remove(player.getUUID());
 			player.setRespawnPosition(lobbyRespawn, true);
 			player.getInventory().clearContent();
 			player.removeAllEffects();
@@ -667,11 +544,7 @@ public final class ArenaManager {
 				? originalGameModes.getOrDefault(player.getUUID(), GameType.SURVIVAL)
 				: GameType.SURVIVAL);
 		}
-		restoreKeepInventory();
 		enterLobbyDifficulty();
-		if (originalBorder != null) {
-			originalBorder.apply(level.getWorldBorder());
-		}
 		cleanupPlayers.clear();
 		cleanupActive = false;
 		cleanupTeleported = false;
@@ -685,12 +558,6 @@ public final class ArenaManager {
 		}
 		ServerLevel level = server.overworld();
 		BlockPos lobby = server.getRespawnData().pos();
-		WorldBorder border = level.getWorldBorder();
-		if (originalBorder == null) {
-			originalBorder = WorldBorderSnapshot.capture(border);
-		}
-		border.setCenter(lobby.getX(), lobby.getZ());
-		border.setSize(30_000_000.0);
 		RespawnConfig lobbyRespawn = new RespawnConfig(
 			LevelData.RespawnData.of(level.dimension(), lobby, 0.0f, 0.0f), true);
 		cleanupPlayers.clear();
@@ -698,16 +565,7 @@ public final class ArenaManager {
 		for (ServerPlayer player : cleanupPlayers) {
 			player.setRespawnPosition(lobbyRespawn, true);
 		}
-		for (ServerPlayer participant : participants) {
-			if (server.getPlayerList().getPlayer(participant.getUUID()) == null) {
-				pendingLobbyReturns.put(participant.getUUID(), GameType.SURVIVAL);
-			}
-		}
-		for (UUID spectatorId : spectators) {
-			if (server.getPlayerList().getPlayer(spectatorId) == null) {
-				pendingLobbyReturns.put(spectatorId, originalGameModes.getOrDefault(spectatorId, GameType.SURVIVAL));
-			}
-		}
+		// Offline match players stay in LobbyReturns and are sent back when they reconnect.
 		clearTaskBlocks();
 		release();
 		cleanupActive = true;
@@ -716,11 +574,15 @@ public final class ArenaManager {
 	}
 
 	/**
-	 * A player who was offline when the last match ended reconnected: they log back in wherever they left the
-	 * arena, so give them the same lobby cleanup everyone else got. Returns whether anything was done.
+	 * A player who was offline when their last match ended reconnected, possibly after a server restart (the match
+	 * world is gone, so vanilla puts them in the overworld at their arena coordinates). Give them the same lobby
+	 * cleanup everyone else got. Players in the current match are left alone. Returns whether anything was done.
 	 */
 	public boolean returnToLobbyIfPending(ServerPlayer player) {
-		GameType gameMode = pendingLobbyReturns.remove(player.getUUID());
+		if (inCurrentMatch(player.getUUID())) {
+			return false;
+		}
+		GameType gameMode = lobbyReturns().remove(player.getUUID());
 		if (gameMode == null) {
 			return false;
 		}
@@ -739,6 +601,9 @@ public final class ArenaManager {
 	}
 
 	public void resetPreparation() {
+		closeMatchWorld();
+		surveyor = null;
+		survey = null;
 		candidatePool.reset();
 		selectedCandidate = null;
 		preparing = false;
@@ -759,9 +624,17 @@ public final class ArenaManager {
 		keepInventoryUntil = 0;
 	}
 
+	private void closeMatchWorld() {
+		if (matchWorld != null) {
+			matchWorld.delete();
+			matchWorld = null;
+		}
+		keepInventoryCaptured = false;
+	}
+
 	private void restoreKeepInventory() {
-		if (keepInventoryCaptured) {
-			server.overworld().getGameRules().set(
+		if (keepInventoryCaptured && matchWorld != null) {
+			matchWorld.level().getGameRules().set(
 				net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY,
 				originalKeepInventory, server);
 			keepInventoryCaptured = false;
@@ -858,7 +731,7 @@ public final class ArenaManager {
 		return true;
 	}
 
-	private void restartPreparation(ServerLevel level) {
+	private void restartPreparation() {
 		preparedPositions.clear();
 		loadedChunks.set(0);
 		failedChunks.set(0);
@@ -868,7 +741,7 @@ public final class ArenaManager {
 		chunkLoadingStarted = false;
 		initialCandidateSelection = false;
 		freeze(participants);
-		maintainCandidatePool(level);
+		maintainCandidatePool();
 	}
 
 	private void startChunkLoading(ServerLevel level) {
@@ -911,24 +784,5 @@ public final class ArenaManager {
 
 	private static int unpackZ(long packed) {
 		return (int) packed;
-	}
-
-	private record ArenaCandidate(BlockPos center, ArenaSurvey<Holder<Biome>> survey,
-			ArenaCandidateScore score) {}
-
-	private record WorldBorderSnapshot(double centerX, double centerZ, double size,
-			double damagePerBlock, int warningTime, int warningBlocks) {
-		private static WorldBorderSnapshot capture(WorldBorder border) {
-			return new WorldBorderSnapshot(border.getCenterX(), border.getCenterZ(), border.getSize(),
-				border.getDamagePerBlock(), border.getWarningTime(), border.getWarningBlocks());
-		}
-
-		private void apply(WorldBorder border) {
-			border.setCenter(centerX, centerZ);
-			border.setSize(size);
-			border.setDamagePerBlock(damagePerBlock);
-			border.setWarningTime(warningTime);
-			border.setWarningBlocks(warningBlocks);
-		}
 	}
 }
