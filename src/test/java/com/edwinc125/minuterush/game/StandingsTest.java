@@ -51,4 +51,12 @@ class StandingsTest {
 		assertEquals("21st", Standings.ordinal(21));
 		assertEquals("22nd", Standings.ordinal(22));
 	}
+
+	@Test
+	void lineHasThePartsOfTheActionBar() {
+		java.util.UUID a = java.util.UUID.randomUUID();
+		java.util.UUID b = java.util.UUID.randomUUID();
+		Standings.Line line = Standings.line(java.util.Map.of(a, 5, b, 2), java.util.Map.of(a, "Alex", b, "Sam"), b);
+		org.junit.jupiter.api.Assertions.assertEquals(new Standings.Line("Alex", 5, 2, 2, 2), line);
+	}
 }
