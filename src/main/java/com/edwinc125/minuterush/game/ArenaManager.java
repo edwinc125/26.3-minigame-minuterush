@@ -84,6 +84,16 @@ public final class ArenaManager {
 	private static final int ARRIVAL_DELAY_TICKS = 10;
 	/** Chunk radius kept loaded around the arena centre, so generated chunks are not unloaded before players arrive. */
 	private static final int ARENA_TICKET_RADIUS = Math.max(ARENA_CHUNK_WIDTH, ARENA_CHUNK_DEPTH) / 2;
+	/**
+	 * Most chunks of view distance generated around the arena before players arrive. Everything a player can see
+	 * from the arena is generated up front, with progress in the boss bar; otherwise it all generates at once as
+	 * players teleport in, which freezes the server just as the start countdown runs. Capped so a server with a
+	 * very large view distance doesn't spend minutes preparing.
+	 */
+	private static final int MAX_PREGENERATED_VIEW_CHUNKS = 10;
+	/** Where the arena's chunk tickets were added, so they can be taken off again; null when there are none. */
+	private ChunkPos ticketCenter;
+	private int loadingTicketRadius;
 	private boolean originalKeepInventory;
 	private boolean keepInventoryCaptured;
 	private boolean preparing;
@@ -198,7 +208,7 @@ public final class ArenaManager {
 		for (ServerPlayer spectator : spectatorPlayers) {
 			returns.add(spectator.getUUID(), originalGameModes.getOrDefault(spectator.getUUID(), LOBBY_GAME_MODE));
 		}
-		totalChunks = ARENA_CHUNK_WIDTH * ARENA_CHUNK_DEPTH;
+		totalChunks = pregeneratedChunkCount();
 		loadedChunks.set(0);
 		failedChunks.set(0);
 		preparing = true;
@@ -375,7 +385,7 @@ public final class ArenaManager {
 		locationToAnnounce = selectedCandidate;
 		loadedChunks.set(0);
 		failedChunks.set(0);
-		totalChunks = ARENA_CHUNK_WIDTH * ARENA_CHUNK_DEPTH;
+		totalChunks = pregeneratedChunkCount();
 		com.mojang.logging.LogUtils.getLogger().info(
 			"Minute Rush selected arena at {},{} in seed {} (score {}, biomes {}, structures {}, land {}%)",
 			centerX, centerZ, selectedCandidate.seed(), Math.round(selectedCandidate.score().score()),
@@ -758,6 +768,7 @@ public final class ArenaManager {
 	}
 
 	public void resetPreparation() {
+		removeChunkTickets();
 		closeMatchWorld();
 		surveyor = null;
 		survey = null;
@@ -896,6 +907,7 @@ public final class ArenaManager {
 	}
 
 	private void restartPreparation() {
+		removeChunkTickets();
 		preparedPositions.clear();
 		loadedChunks.set(0);
 		failedChunks.set(0);
@@ -908,20 +920,39 @@ public final class ArenaManager {
 		stage = Stage.SELECTING_LOCATION;
 	}
 
+	/** How far out from the arena centre chunks are generated before players arrive, in chunks. */
+	private int pregenerationRadius() {
+		int viewDistance = Math.max(2, Math.min(MAX_PREGENERATED_VIEW_CHUNKS, server.getPlayerList().getViewDistance()));
+		return ARENA_TICKET_RADIUS + viewDistance;
+	}
+
+	private int pregeneratedChunkCount() {
+		int side = pregenerationRadius() * 2 + 1;
+		return side * side;
+	}
+
 	private void startChunkLoading(ServerLevel level) {
 		int generation = preparationGeneration.get();
 		chunkLoadingStarted = true;
 		stage = Stage.GENERATING_TERRAIN;
+		removeChunkTickets();
+		ChunkPos center = new ChunkPos(centerX >> 4, centerZ >> 4);
+		int radius = pregenerationRadius();
+		totalChunks = pregeneratedChunkCount();
 		// Keep the arena loaded from now on. Without a ticket, chunks generated early could unload again before
 		// players arrive, and would have to be generated a second time just as everyone teleports in.
 		level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.FORCED,
-			new ChunkPos(centerX >> 4, centerZ >> 4), ARENA_TICKET_RADIUS);
-		int halfWidth = ARENA_CHUNK_WIDTH / 2;
-		int halfDepth = ARENA_CHUNK_DEPTH / 2;
-		for (int x = -halfWidth; x < ARENA_CHUNK_WIDTH - halfWidth; x++) {
-			for (int z = -halfDepth; z < ARENA_CHUNK_DEPTH - halfDepth; z++) {
-				int chunkX = (centerX >> 4) + x;
-				int chunkZ = (centerZ >> 4) + z;
+			center, ARENA_TICKET_RADIUS);
+		// The ring a player can see from the arena only needs to stay loaded, not ticking. The match world is never
+		// saved, so a chunk that unloaded would be generated again from scratch on arrival.
+		level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PLAYER_LOADING,
+			center, radius);
+		ticketCenter = center;
+		loadingTicketRadius = radius;
+		for (int x = -radius; x <= radius; x++) {
+			for (int z = -radius; z <= radius; z++) {
+				int chunkX = center.x() + x;
+				int chunkZ = center.z() + z;
 				CompletableFuture<ChunkResult<ChunkAccess>> future =
 					level.getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, true);
 				future.thenAccept(result -> {
@@ -941,6 +972,57 @@ public final class ArenaManager {
 				});
 			}
 		}
+	}
+
+	private void removeChunkTickets() {
+		if (ticketCenter != null && matchWorld != null) {
+			ServerLevel level = matchWorld.level();
+			level.getChunkSource().removeTicketWithRadius(net.minecraft.server.level.TicketType.FORCED,
+				ticketCenter, ARENA_TICKET_RADIUS);
+			level.getChunkSource().removeTicketWithRadius(net.minecraft.server.level.TicketType.PLAYER_LOADING,
+				ticketCenter, loadingTicketRadius);
+		}
+		ticketCenter = null;
+	}
+
+	/**
+	 * Whether every participant who is online has arrived in the arena and has been sent the terrain around them,
+	 * so their loading screen can close. Until then the start countdown waits, so nobody spends it loading.
+	 */
+	public boolean arrivalsSettled() {
+		if (!ready || !placementQueue.isEmpty()) {
+			return false;
+		}
+		ServerLevel level = matchLevel();
+		for (ServerPlayer participant : participants) {
+			ServerPlayer player = server.getPlayerList().getPlayer(participant.getUUID());
+			if (player == null) {
+				continue; // Offline players are placed when they come back; nobody waits for them.
+			}
+			if (player.level() != level || !player.connection.hasClientLoaded() || !nearbyChunksSent(player, level)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Chunks around a player that must reach their client before they count as loaded in, as a radius. */
+	private static final int ARRIVAL_CHUNK_RADIUS = 2;
+
+	/** Whether the chunks right around {@code player} are loaded on the server and have been sent to them. */
+	private static boolean nearbyChunksSent(ServerPlayer player, ServerLevel level) {
+		ChunkPos center = player.chunkPosition();
+		for (int x = -ARRIVAL_CHUNK_RADIUS; x <= ARRIVAL_CHUNK_RADIUS; x++) {
+			for (int z = -ARRIVAL_CHUNK_RADIUS; z <= ARRIVAL_CHUNK_RADIUS; z++) {
+				int chunkX = center.x() + x;
+				int chunkZ = center.z() + z;
+				if (level.getChunkSource().getChunkNow(chunkX, chunkZ) == null
+						|| player.connection.chunkSender.isPending(ChunkPos.pack(chunkX, chunkZ))) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	private static long packChunk(int x, int z) {
