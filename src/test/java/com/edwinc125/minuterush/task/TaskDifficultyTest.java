@@ -20,9 +20,6 @@ class TaskDifficultyTest {
 	@Test
 	void everyTaskInThePoolIsClassified() {
 		for (TaskFactory.Selection selection : TaskFactory.all(null)) {
-			if (selection.id().startsWith("stone:")) {
-				continue; // stone tasks take their difficulty from the catalog rarity
-			}
 			assertNotNull(TaskDifficulty.classify(selection.id()), selection.id() + " has no difficulty");
 		}
 	}
@@ -31,11 +28,18 @@ class TaskDifficultyTest {
 	void examplesFromTheProposal() {
 		assertEquals(TaskDifficulty.SIMPLE, TaskDifficulty.of("walk-25"));
 		assertEquals(TaskDifficulty.EASY, TaskDifficulty.of("basic:oak-log:mine"));
-		assertEquals(TaskDifficulty.EASY, TaskDifficulty.of("craft-copper-pickaxe"));
+		assertEquals(TaskDifficulty.MEDIUM, TaskDifficulty.of("craft-copper-pickaxe"));
 		assertEquals(TaskDifficulty.MEDIUM, TaskDifficulty.of("craft-iron-pickaxe"));
 		assertEquals(TaskDifficulty.MEDIUM, TaskDifficulty.of("basic:apple:collect"));
 		assertEquals(TaskDifficulty.MEDIUM, TaskDifficulty.of("basic:redstone-dust:hold"));
 		assertEquals(TaskDifficulty.HARD, TaskDifficulty.of("basic:diamond:collect"));
+	}
+
+	@Test
+	void selectionsAgreeWithTheClassifier() {
+		for (TaskFactory.Selection selection : TaskFactory.all(null)) {
+			assertEquals(TaskDifficulty.of(selection.id()), selection.difficulty(), selection.id());
+		}
 	}
 
 	@Test

@@ -15,7 +15,7 @@ public final class PlaceBlockTask implements MinuteRushTask {
 
 	@Override
 	public String description() {
-		return "Place a " + TaskText.blockName(block).toLowerCase(java.util.Locale.ROOT) + " anywhere";
+		return "Place " + TaskText.withArticle(TaskText.blockName(block).toLowerCase(java.util.Locale.ROOT)) + " anywhere";
 	}
 
 	@Override

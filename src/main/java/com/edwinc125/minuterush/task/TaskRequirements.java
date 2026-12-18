@@ -36,6 +36,16 @@ public final class TaskRequirements {
 
 	/** Returns the requirement for a task id, or null if the task is possible anywhere. */
 	public static Requirement of(String taskId) {
+		String[] colour = ColourTaskCatalog.familyAndColour(taskId);
+		if (colour != null) {
+			// White wool needs no dye; every other colour needs its dye's source.
+			boolean undyed = colour[1].equals(ColourTaskCatalog.ANY)
+				|| (colour[1].equals("white") && ColourTaskCatalog.WOOL_BASED.contains(colour[0]));
+			return undyed ? null : dye(colour[1]);
+		}
+		if (taskId != null && taskId.startsWith("craft-bed-")) {
+			return dye(taskId.substring("craft-bed-".length()));
+		}
 		String subject = subject(taskId);
 		if (subject.startsWith("craft-wood-")) {
 			String wood = subject.substring("craft-wood-".length()).split(":")[0];
@@ -55,7 +65,11 @@ public final class TaskRequirements {
 			case "cherry-log", "cherry-wood", "cherry-planks" -> biome(keys(Biomes.CHERRY_GROVE));
 			case "pale-oak-log", "pale-oak-wood", "pale-oak-planks" -> biome(keys(Biomes.PALE_GARDEN));
 			case "poplar-log", "poplar-wood", "poplar-planks", "poplar-sapling", "red-poplar-leaves",
-				"orange-poplar-leaves", "yellow-poplar-leaves", "shelf-mushroom" -> biome(keys(Biomes.DAPPLED_FOREST));
+				"orange-poplar-leaves", "yellow-poplar-leaves", "shelf-mushroom", "red-shrub", "leaf-litter" ->
+				biome(keys(Biomes.DAPPLED_FOREST));
+			// Bamboo for scaffolding; squid for ink sacs
+			case "craft-scaffolding" -> biome(tag(BiomeTags.IS_JUNGLE));
+			case "ink-sac" -> biome(SQUID);
 			case "spruce-log", "spruce-wood", "spruce-planks" ->
 				biome(tag(BiomeTags.IS_TAIGA).or(keys(Biomes.GROVE, Biomes.WINDSWEPT_FOREST)));
 			case "sweet-berry-damage" -> biome(tag(BiomeTags.IS_TAIGA));
@@ -63,25 +77,34 @@ public final class TaskRequirements {
 				Biomes.BIRCH_FOREST, Biomes.OLD_GROWTH_BIRCH_FOREST));
 			case "red-sand" -> biome(tag(BiomeTags.IS_BADLANDS));
 			case "cactus" -> biome(tag(BiomeTags.IS_BADLANDS).or(keys(Biomes.DESERT)));
-			case "snow-block" -> biome(keys(Biomes.SNOWY_PLAINS, Biomes.ICE_SPIKES, Biomes.SNOWY_TAIGA,
+			case "snow-block", "throw-snowball" -> biome(keys(Biomes.SNOWY_PLAINS, Biomes.ICE_SPIKES, Biomes.SNOWY_TAIGA,
 				Biomes.GROVE, Biomes.SNOWY_SLOPES, Biomes.FROZEN_PEAKS, Biomes.JAGGED_PEAKS,
 				Biomes.SNOWY_BEACH, Biomes.FROZEN_RIVER));
 			case "blue-orchid" -> biome(keys(Biomes.SWAMP));
 			case "sunflower" -> biome(keys(Biomes.SUNFLOWER_PLAINS));
 			case "hit-horse" -> biome(tag(BiomeTags.IS_SAVANNA).or(keys(Biomes.PLAINS, Biomes.SUNFLOWER_PLAINS)));
 			case "hit-villager", "kill-villager", "ring-bell", "feed-cat" -> VILLAGE;
+			// Hay bales and wheat in a minute: a village
+			case "straw-bed", "craft-straw-bed", "bread", "craft-bread", "craft-cake" -> VILLAGE;
 			// Emeralds come from villager trades or from ore in mountains/hills.
 			case "emerald" -> new Requirement(List.of(tag(BiomeTags.IS_MOUNTAIN).or(tag(BiomeTags.IS_HILL))), true);
-			// Beds by dye. White, light gray (bluet/daisy/tulip), red (poppy), yellow (dandelion), orange
-			// (red + yellow) and pink (red + bone meal) dyes are available almost anywhere, so need nothing.
-			// Blue dye also comes from lapis, which is underground in every biome and which players may already
-			// carry from earlier rounds, so blue, light blue (blue + white), purple (red + blue) and magenta
-			// (purple + pink) need nothing either.
-			case "craft-bed-green" -> biome(CACTUS); // smelted cactus
-			case "craft-bed-lime" -> biome(CACTUS.or(keys(Biomes.WARM_OCEAN))); // green + white, or sea pickle
-			case "craft-bed-cyan" -> biome(CACTUS); // blue (lapis, anywhere) + green (cactus)
-			case "craft-bed-brown" -> biome(tag(BiomeTags.IS_JUNGLE)); // cocoa beans
-			case "craft-bed-black", "craft-bed-gray" -> biome(SQUID); // ink sac; gray = black + white
+			default -> null;
+		};
+	}
+
+	/**
+	 * Where a dye can be found, for coloured beds, wool, concrete, terracotta and glass. White, light gray (bluet,
+	 * daisy, tulip), red (poppy), yellow (dandelion), orange (red + yellow) and pink (red + bone meal) dyes are
+	 * available almost anywhere, so need nothing. Blue dye also comes from lapis, which is underground in every
+	 * biome, so blue, light blue (blue + white), purple (red + blue) and magenta (purple + pink) need nothing either.
+	 */
+	static Requirement dye(String colour) {
+		return switch (colour) {
+			case "green" -> biome(CACTUS); // smelted cactus
+			case "lime" -> biome(CACTUS.or(keys(Biomes.WARM_OCEAN))); // green + white, or sea pickle
+			case "cyan" -> biome(CACTUS); // blue (lapis, anywhere) + green (cactus)
+			case "brown" -> biome(tag(BiomeTags.IS_JUNGLE)); // cocoa beans
+			case "black", "gray" -> biome(SQUID); // ink sac; gray = black + white
 			default -> null;
 		};
 	}
