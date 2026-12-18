@@ -66,9 +66,9 @@ public final class MinuteRushGame {
 	private boolean nextDouble;
 	/** Ticks into the double point bell cue, or -1 when it isn't playing. */
 	private int doubleCueTicks = -1;
-	/** Five quick bell rings, rising, for a double point round. */
-	private static final float[] DOUBLE_CUE_PITCHES = {1.0f, 1.19f, 1.33f, 1.5f, 2.0f};
-	private static final int DOUBLE_CUE_SPACING_TICKS = 3;
+	/** Five quick village bell rings, rising, for a double point round. */
+	private static final float[] DOUBLE_CUE_PITCHES = {0.7f, 0.8f, 0.9f, 1.0f, 1.2f};
+	private static final int DOUBLE_CUE_SPACING_TICKS = 4;
 	/** Double point text swaps between gold and yellow this often, in ticks. */
 	private static final int DOUBLE_FLASH_TICKS = 4;
 	/** How often the standings in the action bar are resent; they fade after about 3 seconds. */
@@ -90,6 +90,21 @@ public final class MinuteRushGame {
 	/** Ticks since the current task was announced; gates the vote-skip cooldown. */
 	private int ticksSinceTaskAnnounced;
 	private int countdownTicks;
+	/** Tells real-paced ticks from the burst the server runs to catch up after a lag spike; see {@link TickPacer}. */
+	private final TickPacer tickPacer = new TickPacer();
+	/**
+	 * True from the arena being ready until everyone has loaded in and the server has recovered from the arrival;
+	 * the start countdown holds until then. See {@link #arrivalSettled()}.
+	 */
+	private boolean awaitingArrival;
+	/** Ticks spent waiting for players to load into the arena, so a stuck client can't hold the match forever. */
+	private int arrivalWaitTicks;
+	/** Ticks in a row that everyone has been in the arena with the terrain around them sent. */
+	private int arrivedTicks;
+	/** The server must run this many steady ticks in a row after everyone arrives before the countdown starts. */
+	private static final int ARRIVAL_STEADY_TICKS = 20;
+	/** The start countdown begins after this long even if someone still hasn't loaded in. */
+	private static final int MAX_ARRIVAL_WAIT_TICKS = 60 * 20;
 	private int intermissionTicks;
 	/** Seconds players stay in the arena after the match is won, before being sent back to the lobby. */
 	private static final int MATCH_END_DELAY_SECONDS = 5;
@@ -275,6 +290,7 @@ public final class MinuteRushGame {
 	}
 
 	public void tick() {
+		tickPacer.tick(System.nanoTime());
 		if (cleanupPending) {
 			if (arena.tickCleanup()) {
 				cleanupPending = false;
@@ -324,9 +340,23 @@ public final class MinuteRushGame {
 				arena.placeParticipants(config);
 				state = MatchState.PRE_GAME_COUNTDOWN;
 				countdownTicks = config.preGameCountdownSeconds() * 20;
+				awaitingArrival = true;
+				arrivalWaitTicks = 0;
+				arrivedTicks = 0;
+				prepareNextRound();
+				updateArrivalPresentation();
+			}
+			return;
+		}
+		if (state == MatchState.PRE_GAME_COUNTDOWN && awaitingArrival) {
+			arena.holdFrozen();
+			if (arrivalSettled()) {
+				awaitingArrival = false;
 				title("Arena ready", "Get ready!");
 				playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.0f, 0.8f);
-				prepareNextRound();
+				updatePresentation();
+			} else {
+				updateArrivalPresentation();
 			}
 			return;
 		}
@@ -335,10 +365,15 @@ public final class MinuteRushGame {
 		}
 		if (state == MatchState.PRE_GAME_COUNTDOWN || state == MatchState.COUNTDOWN) {
 			arena.holdFrozen();
+			// Ticks the server runs back to back to catch up after a lag spike don't count down, so the countdown
+			// never races by while players are still frozen on the spike.
+			if (!tickPacer.onPace()) {
+				return;
+			}
 			playCountdownCue(countdownTicks);
 			if (--countdownTicks <= 0) {
 				arena.release();
-				playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0f, 1.6f);
+				playSound(SoundEvents.BELL_BLOCK, 1.0f, 1.0f);
 				state = MatchState.ROUND_ACTIVE;
 				startRound();
 			} else {
@@ -467,6 +502,8 @@ public final class MinuteRushGame {
 		taskStarted.clear();
 		ticksRemaining = 0;
 		countdownTicks = 0;
+		awaitingArrival = false;
+		arrivalWaitTicks = 0;
 		intermissionTicks = 0;
 		currentTaskId = null;
 		currentTaskDifficulty = null;
@@ -712,7 +749,7 @@ public final class MinuteRushGame {
 			return;
 		}
 		if (doubleCueTicks % DOUBLE_CUE_SPACING_TICKS == 0) {
-			playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0f, DOUBLE_CUE_PITCHES[doubleCueTicks / DOUBLE_CUE_SPACING_TICKS]);
+			playSound(SoundEvents.BELL_BLOCK, 1.0f, DOUBLE_CUE_PITCHES[doubleCueTicks / DOUBLE_CUE_SPACING_TICKS]);
 		}
 		if (++doubleCueTicks >= DOUBLE_CUE_PITCHES.length * DOUBLE_CUE_SPACING_TICKS) {
 			doubleCueTicks = -1;
@@ -970,6 +1007,10 @@ public final class MinuteRushGame {
 	}
 
 	private void updatePresentation() {
+		if (state == MatchState.PRE_GAME_COUNTDOWN && awaitingArrival) {
+			updateArrivalPresentation();
+			return;
+		}
 		// Everyone online sees the bossbar, including spectators who are not on the scoreboard.
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			bossbar.addPlayer(player);
@@ -1272,6 +1313,29 @@ public final class MinuteRushGame {
 			player.setGlowingTag(false);
 			return true;
 		});
+	}
+
+	/**
+	 * Whether the start countdown can begin: everyone online has been in the arena, with the terrain around them
+	 * sent, for a second, and the server has run steadily for that second, so the freeze from arriving is over. Gives up waiting after
+	 * {@link #MAX_ARRIVAL_WAIT_TICKS}.
+	 */
+	private boolean arrivalSettled() {
+		if (++arrivalWaitTicks >= MAX_ARRIVAL_WAIT_TICKS) {
+			return true;
+		}
+		arrivedTicks = arena.arrivalsSettled() ? arrivedTicks + 1 : 0;
+		return arrivedTicks >= ARRIVAL_STEADY_TICKS && tickPacer.steadyTicks() >= ARRIVAL_STEADY_TICKS;
+	}
+
+	private void updateArrivalPresentation() {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			bossbar.addPlayer(player);
+		}
+		bossbar.setVisible(true);
+		bossbar.setColor(BossEvent.BossBarColor.BLUE);
+		bossbar.setName(Component.literal("Loading arena...").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+		bossbar.setProgress(1.0f);
 	}
 
 	private void updatePreparationPresentation() {
