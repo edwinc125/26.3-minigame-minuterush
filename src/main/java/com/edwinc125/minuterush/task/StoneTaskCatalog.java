@@ -41,9 +41,12 @@ public final class StoneTaskCatalog {
 			return Block.byItem(item);
 		}
 
-		/** Surface stone is basic material; deepslate, tuff, moss and mud need depth or extra materials. */
+		/** Scored by {@link Obtainability#stone}: smelting, depth (deepslate, tuff) and extra materials. */
 		public TaskDifficulty difficulty() {
-			return rarityWeight <= RARE ? TaskDifficulty.MEDIUM : TaskDifficulty.EASY;
+			String path = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).getPath();
+			Obtainability.Cost cost = Obtainability.stone(path);
+			if (cost == null) throw new IllegalStateException("No obtainability score for " + path);
+			return cost.tier();
 		}
 	}
 

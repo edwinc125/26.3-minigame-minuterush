@@ -31,11 +31,8 @@ public final class CraftItemTask implements MinuteRushTask {
 
 	@Override
 	public String description() {
-		if (noun == null) return verb + " a " + TaskText.itemName(item).toLowerCase(java.util.Locale.ROOT);
-		String name = noun;
-		if (name.endsWith(" stairs")) return verb + " " + name;
-		String article = !name.isEmpty() && "aeiou".indexOf(name.charAt(0)) >= 0 ? "an" : "a";
-		return verb + " " + article + " " + name;
+		String name = noun == null ? TaskText.itemName(item).toLowerCase(java.util.Locale.ROOT) : noun;
+		return verb + " " + TaskText.withArticle(name);
 	}
 
 	@Override

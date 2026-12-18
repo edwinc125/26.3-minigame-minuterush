@@ -142,10 +142,11 @@ public final class TaskFactory {
 			}
 			if (entry.hold()) {
 				candidates.add(new Selection("basic:" + entry.id() + ":hold",
-					new HoldItemTask("Hold a " + entry.id().replace('-', ' '),
+					new HoldItemTask("Hold " + TaskText.withArticle(entry.id().replace('-', ' ')),
 						stack -> stack.is(entry.item())), entry.rarityWeight(), "hold"));
 			}
 		}
+		addColourBlockTasks(candidates);
 		for (StoneTaskCatalog.Entry entry : StoneTaskCatalog.entries()) {
 			String id = stoneTaskId(entry);
 			if (entry.mine()) {
@@ -156,6 +157,38 @@ public final class TaskFactory {
 				candidates.add(new Selection(id + ":place", new PlaceBlockTask(entry.block()), entry.rarityWeight(), "place",
 					entry.difficulty()));
 			}
+		}
+	}
+
+	private static void addColourBlockTasks(List<Selection> candidates) {
+		for (ColourTaskCatalog.Entry entry : ColourTaskCatalog.entries()) {
+			switch (entry.action()) {
+				case "mine" -> candidates.add(new Selection(entry.id(), new DigBlockTask(entry.block()),
+					ColourTaskCatalog.COLOUR_WEIGHT, "mine", entry.difficulty()));
+				case "place" -> candidates.add(new Selection(entry.id(), new PlaceBlockTask(entry.block()),
+					ColourTaskCatalog.COLOUR_WEIGHT, "place", entry.difficulty()));
+				default -> { }
+			}
+		}
+	}
+
+	private static void addColourCraftTasks(List<Selection> candidates) {
+		for (ColourTaskCatalog.Entry entry : ColourTaskCatalog.entries()) {
+			if (entry.action().equals("craft")) {
+				candidates.add(new Selection(entry.id(), new CraftItemTask(entry.item(), entry.family().craft()),
+					ColourTaskCatalog.COLOUR_WEIGHT, "crafting", entry.difficulty()));
+			}
+		}
+		for (ColourTaskCatalog.Family family : ColourTaskCatalog.families()) {
+			if (family.craft() == null) continue;
+			List<Item> items = new ArrayList<>(family.items().asList());
+			if (!family.craftWhite()) items.remove(family.items().white());
+			String name = family.anyName();
+			String prompt = family.craft() + " " + (name.endsWith("stairs") ? name : TaskText.withArticle(name))
+				+ " of any colour";
+			String id = "colour:" + family.id() + ":" + ColourTaskCatalog.ANY + ":craft";
+			candidates.add(new Selection(id, new CraftAnyItemTask(prompt, items), family.anyWeight(),
+				"crafting"));
 		}
 	}
 
@@ -246,13 +279,48 @@ public final class TaskFactory {
 		craft(candidates, "craft-iron-trapdoor", Items.IRON_TRAPDOOR, 0.75);
 		craft(candidates, "craft-iron-bars", Items.IRON_BARS, 0.75);
 		craft(candidates, "craft-minecart", Items.MINECART, 0.75);
-		// Ids by colour (e.g. "craft-bed-light_blue") so TaskRequirements can require each dye's biome.
+		// Ids by colour (e.g. "craft-bed-light_blue") so TaskRequirements can require each dye's biome. Each
+		// colour is rare; "any colour" carries most of the weight, so beds don't crowd out other tasks.
 		for (net.minecraft.world.item.DyeColor color : net.minecraft.world.item.DyeColor.values()) {
-			craft(candidates, "craft-bed-" + color.getName(), Items.BED.pick(color), 0.75);
+			craft(candidates, "craft-bed-" + color.getName(), Items.BED.pick(color), 0.10);
 		}
+		candidates.add(new Selection("craft-bed-any", new CraftAnyItemTask("Craft a bed of any colour",
+			Items.BED.asList()), 0.60, "crafting"));
+		craft(candidates, "craft-straw-bed", Items.STRAW_BED, 0.50);
+		// More everyday crafting and smelting
+		craft(candidates, "craft-ladder", Items.LADDER, 1.0);
+		candidates.add(new Selection("craft-boat", new CraftAnyItemTask("Craft a boat or raft of any type", List.of(
+			Items.OAK_BOAT, Items.SPRUCE_BOAT, Items.BIRCH_BOAT, Items.JUNGLE_BOAT, Items.ACACIA_BOAT,
+			Items.CHERRY_BOAT, Items.DARK_OAK_BOAT, Items.PALE_OAK_BOAT, Items.MANGROVE_BOAT, Items.POPLAR_BOAT,
+			Items.BAMBOO_RAFT)), 0.75, "crafting"));
+		candidates.add(new Selection("craft-glass", new CraftItemTask(Items.GLASS, "Smelt"), 0.75, "crafting"));
+		craft(candidates, "craft-glass-pane", Items.GLASS_PANE, 0.50);
+		candidates.add(new Selection("craft-brick", new CraftItemTask(Items.BRICK, "Smelt"), 0.50, "crafting"));
+		craft(candidates, "craft-bricks", Items.BRICKS, 0.40);
+		craft(candidates, "craft-flower-pot", Items.FLOWER_POT, 0.40);
+		candidates.add(new Selection("craft-terracotta", new CraftItemTask(Items.TERRACOTTA, "Smelt"), 0.40,
+			"crafting"));
+		craft(candidates, "craft-mushroom-stew", Items.MUSHROOM_STEW, 0.50);
+		craft(candidates, "craft-painting", Items.PAINTING, 0.50);
+		craft(candidates, "craft-item-frame", Items.ITEM_FRAME, 0.50);
+		craft(candidates, "craft-fishing-rod", Items.FISHING_ROD, 0.50);
+		craft(candidates, "craft-bow", Items.BOW, 0.50);
+		craft(candidates, "craft-armor-stand", Items.ARMOR_STAND, 0.40);
+		craft(candidates, "craft-shield", Items.SHIELD, 0.50);
+		craft(candidates, "craft-lantern", Items.LANTERN, 0.50);
+		craft(candidates, "craft-iron-chain", Items.IRON_CHAIN, 0.40);
+		craft(candidates, "craft-bread", Items.BREAD, 0.50);
+		craft(candidates, "craft-scaffolding", Items.SCAFFOLDING, 0.40);
+		craft(candidates, "craft-compass", Items.COMPASS, 0.30);
+		craft(candidates, "craft-clock", Items.CLOCK, 0.30);
+		craft(candidates, "craft-tnt", Items.TNT, 0.30);
+		craft(candidates, "craft-bookshelf", Items.BOOKSHELF, 0.30);
+		craft(candidates, "craft-spyglass", Items.SPYGLASS, 0.30);
+		craft(candidates, "craft-cake", Items.CAKE, 0.30);
 
 		craftWoodVariants(candidates);
 		addStoneCraftTasks(candidates);
+		addColourCraftTasks(candidates);
 		candidates.add(new Selection("hit-cow", new EntityEventTask("hit:cow", "Hit a cow")));
 		candidates.add(new Selection("hit-player", new EntityEventTask("hit:player", "Hit another player")));
 		// Lower weight so the seven variants together don't crowd out other tasks.

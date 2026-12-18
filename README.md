@@ -41,7 +41,7 @@ Task selection combines each catalog rarity with its action multiplier: crafting
 
 Quickfire and maths answers are sent as ordinary chat messages. Generated letter and alphanumeric targets ignore letter case; maths division accepts equivalent decimal forms, not fractions. Death tasks enable keep-inventory while active and for the configured grace period afterward.
 
-Wood crafting includes both any-type and specific-type tasks. Poplar and shelf mushroom tasks require a Dappled Forest in the arena; pale oak requires a Pale Garden. The Nether is not reachable during a match (see below), so specific crimson and warped tasks remain available in category tests but are excluded from normal selection. The warden and breeze tasks require a predicted ancient city or trial chambers inside the border, respectively. As with village prediction, the seed-based survey does not guarantee that the structure actually generated; the warden check is conservative and does not detect every deep-dark area.
+Wood crafting includes both any-type and specific-type tasks. The 16-colour families have the same: craft wool, wool stairs, wool slabs, carpets, cushions, concrete powder, concrete stairs and slabs, dyed terracotta and stained glass, smelt glazed terracotta, place any of them, and mine concrete (made by wetting powder), each in one colour or "of any colour". Beds work the same way, and straw beds (three hay bales) need a village. A colour whose dye has a specific source (green, lime and cyan need cactus, brown needs a jungle, black and gray need squid) is only drawn when that biome is inside the border. Other crafts include ladders, boats, glass and panes, bricks, flower pots, terracotta, mushroom stew, paintings, item frames, fishing rods, bows, armor stands, shields, lanterns, chains, bread, scaffolding, compasses, clocks, TNT, bookshelves, spyglasses and cakes; 26.3's red shrub and leaf litter can be collected and placed. Poplar and shelf mushroom tasks require a Dappled Forest in the arena; pale oak requires a Pale Garden. The Nether is not reachable during a match (see below), so specific crimson and warped tasks remain available in category tests but are excluded from normal selection. The warden and breeze tasks require a predicted ancient city or trial chambers inside the border, respectively. As with village prediction, the seed-based survey does not guarantee that the structure actually generated; the warden check is conservative and does not detect every deep-dark area.
 
 Every match is played in its own temporary world, created with the [Fantasy](https://github.com/NucleoidMC/fantasy) library (LGPL-3.0, bundled in the mod jar) under a new random seed. The lobby stays in the server's overworld and is never changed by a match: the world border, game rules, time of day and difficulty of the match belong to the match world. While it is prepared, the boss bar shows each step: generating the seed, selecting a location (5 candidates are surveyed), location found (its score out of 100 is posted in chat; operators also get the biome, structure and land breakdown and the coordinates), then generating terrain. Players wait in the lobby, free to move, and are only frozen once they are in the arena for the 5-second countdown. Anyone who joins mid-match is moved into the arena as a spectator. When the match ends, everyone returns to the lobby and the match world and its files are deleted. If the server stops mid-match the match world is gone on restart, and match players are sent back to the lobby when they next join.
 
@@ -49,7 +49,22 @@ Before the match world is created, the game surveys five candidate locations in 
 
 Nether and End portals are disabled inside the match world, because they would lead to the server's real Nether and End and from there back to the lobby.
 
-Each task also has a difficulty based on what it needs: **Simple** (no items, e.g. walking or hitting a mob; aqua bossbar text), **Easy** (wood, stone, copper and common drops; green), **Medium** (iron, gold, redstone, string, and rare drops such as apples; yellow) and **Hard** (diamonds and emeralds; red).
+Each task also has a difficulty based on what it needs: **Simple** (no items, e.g. walking or hitting a mob; aqua bossbar text), **Easy** (green), **Medium** (yellow) and **Hard** (red). Tasks that need an item (craft, smelt, collect, mine, place, hold) are scored by how hard that item is to get from scratch in one round (`Obtainability`):
+
+| Factor | Points |
+| --- | --- |
+| Raw material on the surface everywhere (logs, dirt, sand, gravel, flowers, cobblestone) | 0 |
+| Near the surface or in a specific biome (coal, copper, clay, flint, sugar cane, cactus, stripped logs) | 1 |
+| Mob drop (wool, leather, string, bone, feather, ink sac) or underground (iron, tuff, deepslate) | 2 |
+| Deep ore (gold, redstone, lapis) or village only (hay bales, bread) | 3 |
+| Rare (diamond, emerald) | 5 |
+| Smelting / smelting a lot (four or more) | +1 / +2 |
+| A lot of a scarce input (3 wool, armour's ingots, 8 terracotta) | +1 |
+| An extra processing step (water on concrete powder, a second smelt) | +1 |
+| A second scarce ingredient | the harder of the two, +1 |
+| Dye: white, light gray, red, yellow, blue / orange, pink, light blue, magenta, purple, black / gray, brown, green, lime / cyan (white wool needs none) | 2 / 3 / 4 / 5 |
+
+0 to 1 points is Easy, 2 to 4 Medium, 5 or more Hard. For example: oak logs, stripped logs, coal, a stone pickaxe, a campfire or glass are Easy; wool, leather, cobbled deepslate, copper and iron tools and armour, golden tools, stone bricks, a white or red bed, red concrete powder and straw beds are Medium; diamonds, emeralds, golden armour, a blast furnace, a compass, a green or cyan bed and green concrete are Hard. Tasks that need no item are listed by id.
 
 The match difficulty (`/minute-rush config difficulty <mode>`, default `progressive`) sets how often each tier comes up:
 

@@ -81,7 +81,12 @@ public final class BasicTaskCatalog {
 			item("string", Items.STRING, 0.75), item("bone", Items.BONE, 0.75),
 			item("feather", Items.FEATHER, 0.75), item("ink-sac", Items.INK_SAC, 0.75),
 			item("glow-ink-sac", Items.GLOW_INK_SAC, 0.30),
-			holdOnly("clock", Items.CLOCK, 1.0)
+			holdOnly("clock", Items.CLOCK, 1.0),
+			// 26.3 and clay
+			vegetation("red-shrub", Blocks.RED_SHRUB, 0.50),
+			vegetation("leaf-litter", Blocks.LEAF_LITTER, 0.50),
+			block("terracotta", Blocks.TERRACOTTA, 0.40),
+			placeOnly("straw-bed", Blocks.STRAW_BED, 0.40)
 		);
 	}
 
@@ -95,6 +100,10 @@ public final class BasicTaskCatalog {
 
 	private static Entry vegetation(String id, Block block, double weight) {
 		return new Entry(id, block.asItem(), block, block, false, true, true, true, weight);
+	}
+
+	private static Entry placeOnly(String id, Block block, double weight) {
+		return new Entry(id, block.asItem(), block, block, false, true, false, false, weight);
 	}
 
 	private static Entry item(String id, Item item, double weight) {
