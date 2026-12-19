@@ -127,6 +127,9 @@ public final class MinuteRushCommands {
 		}
 		if (isLocked(game)) {
 			source.sendFailure(Component.literal("Settings can't be changed during a match."));
+			if (reopenBook && source.getPlayer() != null) {
+				ConfigBook.clickSound(source.getPlayer(), false);
+			}
 			return 0;
 		}
 		apply.accept(game);
@@ -134,6 +137,7 @@ public final class MinuteRushCommands {
 		source.getServer().getPlayerList().broadcastSystemMessage(
 			Component.literal(source.getTextName() + " set " + setting + " to " + value + "."), false);
 		if (reopenBook && source.getPlayer() != null) {
+			ConfigBook.clickSound(source.getPlayer(), true);
 			ConfigBook.open(source.getPlayer(), game.config(), isLocked(game));
 		}
 		return 1;

@@ -114,6 +114,13 @@ public final class MinuteRushGame {
 	private String currentTaskId;
 	private TaskDifficulty currentTaskDifficulty;
 	private String intermissionMessage;
+	/** The progressive phase players were last told about; null until the match's first task is chosen. */
+	private com.edwinc125.minuterush.task.MatchDifficulty announcedPhase;
+	/** A progressive phase change to show in the break before the next round, or null. */
+	private com.edwinc125.minuterush.task.MatchDifficulty pendingPhaseTitle;
+	/** The settings shown one by one in the title while the arena is prepared, and how far through them we are. */
+	private List<MatchAnnouncements.Setting> settingTitles = List.of();
+	private int settingTitleTicks;
 	private boolean cleanupPending;
 	private final ServerBossEvent bossbar = new ServerBossEvent(
 		UUID.fromString("a0e1e2d3-c4b5-4678-9012-3456789abcde"),
@@ -336,6 +343,7 @@ public final class MinuteRushGame {
 				return;
 			}
 			updatePreparationPresentation();
+			tickSettingTitles();
 			if (arena.ready()) {
 				arena.placeParticipants(config);
 				state = MatchState.PRE_GAME_COUNTDOWN;
@@ -352,7 +360,15 @@ public final class MinuteRushGame {
 			arena.holdFrozen();
 			if (arrivalSettled()) {
 				awaitingArrival = false;
-				title("Arena ready", "Get ready!");
+				if (config.difficulty() == com.edwinc125.minuterush.task.MatchDifficulty.PROGRESSIVE
+						&& announcedPhase != null) {
+					title(MatchAnnouncements.modeTitle(announcedPhase),
+						Component.literal("Arena ready. Get ready!").withStyle(ChatFormatting.WHITE));
+					server.getPlayerList().broadcastSystemMessage(MatchAnnouncements.modeChat(announcedPhase, true),
+						false);
+				} else {
+					title("Arena ready", "Get ready!");
+				}
 				playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.0f, 0.8f);
 				updatePresentation();
 			} else {
@@ -475,8 +491,12 @@ public final class MinuteRushGame {
 		matchTicks = 0;
 		intermissionTicks = 0;
 		currentTaskId = null;
+		announcedPhase = null;
+		pendingPhaseTitle = null;
 		state = MatchState.PREPARING_ARENA;
-		title("Generating Arena...", "Please wait");
+		settingTitles = MatchAnnouncements.settings(config);
+		settingTitleTicks = 0;
+		showSettingTitle();
 		server.getPlayerList().broadcastSystemMessage(Component.literal(config.matchStartSummary()), false);
 		for (ServerPlayer player : activePlayers()) {
 			playerNames.put(player.getUUID(), player.getGameProfile().name());
@@ -678,6 +698,7 @@ public final class MinuteRushGame {
 		nextSelection = null;
 		nextDouble = false;
 		arena.setGameDifficulty(difficultyProgress.gameDifficulty());
+		pendingPhaseTitle = null;
 		task = selection.task();
 		currentTaskId = selection.id();
 		currentTaskDifficulty = selection.difficulty();
@@ -728,6 +749,7 @@ public final class MinuteRushGame {
 			// N counts everyone in the match, including anyone briefly disconnected (they can rejoin). Counting only
 			// online players would let one dropped connection end the warm-up early, with no way back.
 			difficultyProgress.next(config.difficulty(), participants.size(), matchTicks));
+		notePhaseChange();
 		nextDouble = config.doublePoints() && RoundPoints.rollDoubleRound(random, nextSelection.difficulty());
 		if (nextDouble) {
 			server.getPlayerList().broadcastSystemMessage(Component.literal("The next round is a ")
@@ -737,6 +759,49 @@ public final class MinuteRushGame {
 				false);
 			startDoubleCue();
 		}
+	}
+
+	/**
+	 * In progressive mode, remembers the phase the match starts in (shown when the arena is ready) and queues a
+	 * title and chat line for every later change, shown in the break before the first round of the new phase.
+	 */
+	private void notePhaseChange() {
+		if (config.difficulty() != com.edwinc125.minuterush.task.MatchDifficulty.PROGRESSIVE) {
+			return;
+		}
+		com.edwinc125.minuterush.task.MatchDifficulty phase = difficultyProgress.progressivePhase();
+		if (announcedPhase == null) {
+			announcedPhase = phase;
+			return;
+		}
+		if (phase != announcedPhase) {
+			announcedPhase = phase;
+			pendingPhaseTitle = phase;
+			server.getPlayerList().broadcastSystemMessage(MatchAnnouncements.modeChat(phase, false), false);
+			playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0f, phase == com.edwinc125.minuterush.task.MatchDifficulty.HARD
+				? 0.6f : 0.9f);
+		}
+	}
+
+	/** Shows the next match setting in the title every couple of seconds while the arena is prepared. */
+	private void tickSettingTitles() {
+		if (++settingTitleTicks % MatchAnnouncements.SETTING_TITLE_TICKS == 0) {
+			showSettingTitle();
+		}
+	}
+
+	private void showSettingTitle() {
+		int index = settingTitleTicks / MatchAnnouncements.SETTING_TITLE_TICKS;
+		if (index >= settingTitles.size()) {
+			return;
+		}
+		MatchAnnouncements.Setting setting = settingTitles.get(index);
+		for (ServerPlayer player : activePlayers()) {
+			player.connection.send(new ClientboundSetTitlesAnimationPacket(5, MatchAnnouncements.SETTING_TITLE_TICKS - 10, 5));
+			player.connection.send(new ClientboundSetTitleTextPacket(setting.title()));
+			player.connection.send(new ClientboundSetSubtitleTextPacket(setting.subtitle()));
+		}
+		playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 0.8f, 1.0f + index * 0.08f);
 	}
 
 	private void startDoubleCue() {
@@ -905,7 +970,13 @@ public final class MinuteRushGame {
 		int second = Math.max(1, (intermissionTicks + 19) / 20);
 		if (elapsed >= 40 && second != lastIntermissionSecond) {
 			int seconds = Math.max(1, Math.min(3, (intermissionTicks + 19) / 20));
-			if (nextDouble) {
+			if (pendingPhaseTitle != null) {
+				// A new progressive phase starts with this round: the mode is the title, the countdown below it.
+				title(MatchAnnouncements.modeTitle(pendingPhaseTitle), nextDouble
+					? doubleText("DOUBLE POINTS", seconds).append(Component.literal(" round in " + seconds)
+						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+					: Component.literal("Next round in " + seconds).withStyle(ChatFormatting.WHITE));
+			} else if (nextDouble) {
 				title(Component.literal(Integer.toString(seconds)).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
 					doubleText("DOUBLE POINTS", seconds).append(Component.literal(" round!")
 						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));

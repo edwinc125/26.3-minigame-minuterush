@@ -68,6 +68,21 @@ public final class ConfigBook {
 		player.connection.send(new ClientboundSetPlayerInventoryPacket(slot, player.getInventory().getSelectedItem().copy()));
 	}
 
+	/**
+	 * A ding for a button in the book (or its "Custom..." dialog) that ran a setting command, played to the clicking
+	 * player only. A low note instead when the change was refused. Page turns are handled by the client and already
+	 * make the book's own sound.
+	 */
+	public static void clickSound(ServerPlayer player, boolean accepted) {
+		net.minecraft.sounds.SoundEvent sound = accepted
+			? net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP
+			: net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value();
+		player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+			net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+			net.minecraft.sounds.SoundSource.MASTER, player.getX(), player.getY(), player.getZ(),
+			0.8f, accepted ? 1.0f : 0.7f, player.getRandom().nextLong()));
+	}
+
 	/** @param locked the viewer cannot change settings right now (a match is running) */
 	static List<Component> pages(MinuteRushConfig config, boolean locked) {
 		return List.of(overview(config, locked), difficultyPage(config, locked), pvpPage(config, locked),
