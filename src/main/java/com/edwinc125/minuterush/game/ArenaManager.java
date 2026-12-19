@@ -430,6 +430,59 @@ public final class ArenaManager {
 		return requirement.isMet(biome -> current.hasBiomeWithin(biome, halfSize), current.hasVillageWithin(halfSize));
 	}
 
+	/**
+	 * Checks that depend on the moment, on top of {@link #taskAvailable}: round length and match time, time of day,
+	 * and where the players are (nobody may already be on the block, in the dark or in the biome a task asks for,
+	 * and a biome must be within sprinting reach of every player).
+	 */
+	public boolean taskPossibleNow(String taskId, java.util.Collection<ServerPlayer> players, MinuteRushConfig config,
+			long matchTicks) {
+		if (!com.edwinc125.minuterush.task.TaskTiming.fitsRound(taskId, config.roundDurationSeconds(), matchTicks)) {
+			return false;
+		}
+		ServerLevel level = matchLevel();
+		long ticksAhead = (config.interRoundBreakSeconds() + config.roundDurationSeconds()) * 20L;
+		if (!com.edwinc125.minuterush.task.TaskTiming.fitsTimeOfDay(taskId, level.getOverworldClockTime(),
+				level.isThundering(), ticksAhead)) {
+			return false;
+		}
+		List<ServerPlayer> here = players.stream().filter(player -> player.level() == level).toList();
+		java.util.function.Predicate<BlockState> stand = com.edwinc125.minuterush.task.StandCatalog.block(taskId);
+		if (stand != null && here.stream().anyMatch(player ->
+				com.edwinc125.minuterush.task.StandOnTask.standingOn(player, stand))) {
+			return false;
+		}
+		if (taskId.equals("stand-in-darkness")
+				&& here.stream().anyMatch(com.edwinc125.minuterush.task.DarknessTask::inDarkness)) {
+			return false;
+		}
+		com.edwinc125.minuterush.task.BiomeCatalog.Entry biome = com.edwinc125.minuterush.task.BiomeCatalog.entry(taskId);
+		if (biome != null) {
+			return biomeReachable(biome, com.edwinc125.minuterush.task.BiomeCatalog.reach(taskId), here,
+				config.roundDurationSeconds());
+		}
+		return true;
+	}
+
+	private boolean biomeReachable(com.edwinc125.minuterush.task.BiomeCatalog.Entry biome,
+			com.edwinc125.minuterush.task.BiomeCatalog.Reach reach, List<ServerPlayer> players, int roundSeconds) {
+		ArenaSurvey<Holder<Biome>> current = survey;
+		if (current == null || players.isEmpty()) {
+			return false;
+		}
+		ServerLevel level = matchLevel();
+		int halfSize = (int) (level.getWorldBorder().getSize() / 2);
+		double furthest = 0;
+		for (ServerPlayer player : players) {
+			if (biome.biome().test(level.getBiome(player.blockPosition()))) {
+				return false;
+			}
+			furthest = Math.max(furthest, current.nearestBiomeFrom(biome.biome(), player.getX() - centerX,
+				player.getZ() - centerZ, halfSize));
+		}
+		return com.edwinc125.minuterush.task.BiomeCatalog.fits(reach, furthest, roundSeconds);
+	}
+
 	public void placeParticipants(MinuteRushConfig config) {
 		if (!ready) {
 			return;

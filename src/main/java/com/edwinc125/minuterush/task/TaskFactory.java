@@ -78,6 +78,8 @@ public final class TaskFactory {
 		addDeathTasks(candidates);
 		addQuickfireTasks(candidates, random);
 		addMathTasks(candidates, random);
+		addSurvivalTasks(candidates);
+		candidates.addAll(BiomeCatalog.selections());
 		return candidates;
 	}
 
@@ -108,6 +110,8 @@ public final class TaskFactory {
 			}
 			case "death" -> addDeathTasks(selections);
 			case "quickfire" -> addQuickfireTasks(selections, new Random());
+			case "survival" -> addSurvivalTasks(selections);
+			case "biomes" -> selections.addAll(BiomeCatalog.selections());
 			case "maths" -> addMathTasks(selections, new Random());
 			default -> {
 				return List.of();
@@ -506,6 +510,167 @@ public final class TaskFactory {
 			value -> letters.equalsIgnoreCase(value)), 1.0, "quickfire", TaskDifficulty.SIMPLE));
 		candidates.add(new Selection("quickfire-type-alphanumeric", new ChatTask("Type " + mixedTarget + " in chat",
 			value -> mixedTarget.equalsIgnoreCase(value)), 1.0, "quickfire", TaskDifficulty.SIMPLE));
+		candidates.addAll(TriviaCatalog.generate(random));
+		candidates.addAll(WordPuzzles.generate(random));
+		candidates.add(new Selection("quickfire-type-biome", new ChatTask(
+			"Type the name of the biome you're in (F3 shows it)", (player, typed) -> ChatAnswers.matches(typed,
+				List.of(player.level().getBiome(player.blockPosition()).unwrapKey()
+					.map(key -> key.identifier().getPath()).orElse("")))), 1.0, "quickfire"));
+		candidates.add(new Selection("quickfire-type-y", new ChatTask("Type your Y level in chat (F3 shows it)",
+			(player, typed) -> {
+				// You may move while typing, so one block either way still counts.
+				String answer = ChatAnswers.normalise(typed);
+				return answer.matches("-?[0-9]{1,3}")
+					&& Math.abs(Integer.parseInt(answer) - net.minecraft.util.Mth.floor(player.getY())) <= 1;
+			}), 1.0, "quickfire"));
+		for (String direction : List.of("north", "south", "east", "west")) {
+			candidates.add(new Selection("quickfire-face-" + direction, new FacingTask(direction), 0.4, "quickfire"));
+		}
+		for (int turns : new int[] {2, 3}) {
+			candidates.add(new Selection("quickfire-spin-" + turns + "-cw", new SpinTask(turns, true), 0.35,
+				"quickfire"));
+			candidates.add(new Selection("quickfire-spin-" + turns + "-ccw", new SpinTask(turns, false), 0.35,
+				"quickfire"));
+		}
+		candidates.add(new Selection("quickfire-look-up-crouch", new LookCrouchTask(), 1.0, "quickfire"));
+		candidates.add(new Selection("quickfire-enter-other-biome", new BiomeChangeTask(), 1.0, "quickfire"));
+		candidates.add(new Selection("quickfire-near-player", new NearPlayerTask(3), 1.0, "quickfire"));
+		for (StandCatalog.Entry entry : StandCatalog.entries()) {
+			if (entry.id().startsWith("quickfire-")) {
+				candidates.add(new Selection(entry.id(), new StandOnTask(entry.prompt(), entry.block()), 0.6,
+					"quickfire"));
+			}
+		}
+	}
+
+	/**
+	 * Animals, food, sleep, plants and small jobs around the world: breeding, eating and cooking, beds, saplings
+	 * and flowers, XP, workstations, villagers and taming.
+	 */
+	private static void addSurvivalTasks(List<Selection> candidates) {
+		// Breeding. Chickens take seeds from grass; cows, sheep and pigs need wheat or carrots (a village).
+		candidates.add(new Selection("breed-any", new StatTask("Breed two animals", 1,
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.ANIMALS_BRED))));
+		event(candidates, "breed-chicken", "breed:chicken", "Breed two chickens");
+		event(candidates, "breed-cow", "breed:cow", "Breed two cows");
+		event(candidates, "breed-sheep", "breed:sheep", "Breed two sheep");
+		event(candidates, "breed-pig", "breed:pig", "Breed two pigs");
+		// Eating, from the consume trigger (planting a carrot or potato does not count).
+		event(candidates, "eat-any-food", EntityTaskProgress.EAT_ANY_FOOD, "Eat any food");
+		eat(candidates, "eat-apple", Items.APPLE, "Eat an apple");
+		eat(candidates, "eat-bread", Items.BREAD, "Eat bread");
+		eat(candidates, "eat-carrot", Items.CARROT, "Eat a carrot");
+		eat(candidates, "eat-potato", Items.POTATO, "Eat a raw potato");
+		eat(candidates, "eat-baked-potato", Items.BAKED_POTATO, "Eat a baked potato");
+		eat(candidates, "eat-sweet-berries", Items.SWEET_BERRIES, "Eat sweet berries");
+		eat(candidates, "eat-melon-slice", Items.MELON_SLICE, "Eat a melon slice");
+		eat(candidates, "eat-dried-kelp", Items.DRIED_KELP, "Eat dried kelp");
+		candidates.add(new Selection("eat-raw-meat", new EventCountTask("Eat any raw meat", eatEvents(RAW_MEAT))));
+		candidates.add(new Selection("eat-cooked-meat", new EventCountTask("Eat any cooked meat",
+			eatEvents(COOKED_MEAT))));
+		// Cooking: taking cooked food out of a furnace, smoker or blast furnace counts it as crafted.
+		candidates.add(new Selection("cook-any-meat", new CraftAnyItemTask(
+			"Cook any meat in a furnace or smoker", COOKED_MEAT), 1.0, "crafting"));
+		cook(candidates, "cook-beef", Items.COOKED_BEEF, "raw beef");
+		cook(candidates, "cook-porkchop", Items.COOKED_PORKCHOP, "raw porkchop");
+		cook(candidates, "cook-chicken", Items.COOKED_CHICKEN, "raw chicken");
+		cook(candidates, "cook-mutton", Items.COOKED_MUTTON, "raw mutton");
+		cook(candidates, "cook-potato", Items.BAKED_POTATO, "potato");
+		cook(candidates, "cook-kelp", Items.DRIED_KELP, "kelp");
+		cook(candidates, "cook-cod", Items.COOKED_COD, "raw cod");
+		cook(candidates, "cook-salmon", Items.COOKED_SALMON, "raw salmon");
+		// Beds: sleeping only comes up at night, setting a spawn point only by day (see TaskTiming).
+		candidates.add(new Selection("sleep-bed", new StatTask("Sleep in a bed", 1,
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.SLEEP_IN_BED))));
+		candidates.add(new Selection("sleep-straw-bed", new StatTask("Sleep in a straw bed", 1,
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.SLEEP_IN_STRAW_BED))));
+		candidates.add(new Selection("set-spawn-bed", new SpawnPointTask()));
+		// Plants. The items are found from tags when the task runs, since tags are loaded with the world.
+		candidates.add(new Selection("place-any-sapling", new StatTask("Place any sapling", 1,
+			player -> itemUseCount(player, null, taggedItems(item -> item.builtInRegistryHolder()
+				.is(net.minecraft.tags.ItemTags.SAPLINGS)))), 1.0, "place"));
+		candidates.add(new Selection("place-any-flower", new StatTask("Place any flower", 1,
+			player -> itemUseCount(player, null, taggedItems(item -> item instanceof net.minecraft.world.item.BlockItem block
+				&& block.getBlock().defaultBlockState().is(net.minecraft.tags.BlockTags.SMALL_FLOWERS)))), 1.0, "place"));
+		// Experience
+		candidates.add(new Selection("earn-xp", new StatTask("Earn any experience", 1,
+			player -> player.totalExperience)));
+		candidates.add(new Selection("earn-xp-10", new StatTask("Earn 10 experience points", 10,
+			player -> player.totalExperience)));
+		// Tools on blocks: an axe's or shovel's "used" stat only rises when it changes the block.
+		itemUse(candidates, "strip-log", "Strip a log with an axe", null, Items.WOODEN_AXE, Items.STONE_AXE,
+			Items.COPPER_AXE, Items.IRON_AXE, Items.GOLDEN_AXE, Items.DIAMOND_AXE, Items.NETHERITE_AXE);
+		itemUse(candidates, "make-path", "Make a dirt path with a shovel", null, Items.WOODEN_SHOVEL,
+			Items.STONE_SHOVEL, Items.COPPER_SHOVEL, Items.IRON_SHOVEL, Items.GOLDEN_SHOVEL, Items.DIAMOND_SHOVEL,
+			Items.NETHERITE_SHOVEL);
+		// Wearing
+		candidates.add(new Selection("wear-armour", new WearTask("Put on any piece of armour",
+			stack -> stack.has(net.minecraft.core.component.DataComponents.EQUIPPABLE)
+				&& !stack.is(Items.CARVED_PUMPKIN) && !stack.is(Items.ELYTRA)
+				&& !(stack.getItem() instanceof net.minecraft.world.item.BlockItem))));
+		candidates.add(new Selection("wear-carved-pumpkin", new WearTask("Wear a carved pumpkin on your head",
+			List.of(net.minecraft.world.entity.EquipmentSlot.HEAD), stack -> stack.is(Items.CARVED_PUMPKIN))));
+		// Workstations: vanilla counts opening each one.
+		workstation(candidates, "open-loom", "Open a loom", Stats.INTERACT_WITH_LOOM);
+		workstation(candidates, "open-grindstone", "Open a grindstone", Stats.INTERACT_WITH_GRINDSTONE);
+		workstation(candidates, "open-stonecutter", "Open a stonecutter", Stats.INTERACT_WITH_STONECUTTER);
+		workstation(candidates, "open-smithing-table", "Open a smithing table", Stats.INTERACT_WITH_SMITHING_TABLE);
+		workstation(candidates, "open-cartography-table", "Open a cartography table",
+			Stats.INTERACT_WITH_CARTOGRAPHY_TABLE);
+		// Animals and villagers
+		event(candidates, "dye-sheep", "use:dye-sheep", "Dye a sheep");
+		event(candidates, "compost-item", "block:compost", "Put an item in a composter");
+		candidates.add(new Selection("trade-villager", new StatTask("Trade with a villager", 1,
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.TRADED_WITH_VILLAGER))));
+		event(candidates, "tame-animal", EntityTaskProgress.TAME_ANY, "Tame any animal");
+		// Effects from food or mobs
+		candidates.add(new Selection("get-poisoned", new EffectTask(
+			"Get poisoned (spider eye, poisonous potato or pufferfish)",
+			net.minecraft.world.effect.MobEffects.POISON)));
+		candidates.add(new Selection("get-hunger-effect", new EffectTask(
+			"Get the Hunger effect (rotten flesh or raw chicken)", net.minecraft.world.effect.MobEffects.HUNGER)));
+		// Standing on blocks that take a little finding, and darkness
+		for (StandCatalog.Entry entry : StandCatalog.entries()) {
+			if (!entry.id().startsWith("quickfire-")) {
+				candidates.add(new Selection(entry.id(), new StandOnTask(entry.prompt(), entry.block()), 0.6,
+					"movement"));
+			}
+		}
+		candidates.add(new Selection("stand-in-darkness", new DarknessTask(), 1.0, "movement"));
+	}
+
+	static final List<Item> RAW_MEAT = List.of(Items.BEEF, Items.PORKCHOP, Items.CHICKEN, Items.MUTTON, Items.RABBIT,
+		Items.COD, Items.SALMON);
+	static final List<Item> COOKED_MEAT = List.of(Items.COOKED_BEEF, Items.COOKED_PORKCHOP, Items.COOKED_CHICKEN,
+		Items.COOKED_MUTTON, Items.COOKED_RABBIT, Items.COOKED_COD, Items.COOKED_SALMON);
+
+	private static List<String> eatEvents(List<Item> items) {
+		return items.stream().map(item -> EntityTaskProgress.eatEvent(
+			net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).getPath())).toList();
+	}
+
+	private static void eat(List<Selection> candidates, String id, Item item, String prompt) {
+		candidates.add(new Selection(id, new EntityEventTask(EntityTaskProgress.eatEvent(
+			net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).getPath()), prompt)));
+	}
+
+	private static void cook(List<Selection> candidates, String id, Item cooked, String raw) {
+		candidates.add(new Selection(id, new CraftItemTask(cooked, "Cook", raw), 1.0, "crafting"));
+	}
+
+	private static void workstation(List<Selection> candidates, String id, String prompt,
+			net.minecraft.resources.Identifier stat) {
+		candidates.add(new Selection(id, new StatTask(prompt, 1, player -> player.getStats().getValue(Stats.CUSTOM, stat)),
+			1.0, "interactive"));
+	}
+
+	/** Every item that passes {@code test}, looked up when called (tags are only bound once a world is loaded). */
+	private static List<Item> taggedItems(java.util.function.Predicate<Item> test) {
+		List<Item> items = new ArrayList<>();
+		for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+			if (test.test(item)) items.add(item);
+		}
+		return items;
 	}
 
 	private static void addMathTasks(List<Selection> candidates, Random random) {

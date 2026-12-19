@@ -173,6 +173,18 @@ public final class Obtainability {
 		BASIC.put("blue-wool", dyedWool(WOOL, "blue"));
 		// Deep ores, dark underground water, villages
 		basic(DEEP, "raw-gold", "redstone-dust", "lapis-lazuli", "glow-ink-sac");
+		// More mob drops: animals and fish, and hostile mobs (only offered at night)
+		basic(MOB, "raw-beef", "raw-porkchop", "raw-chicken", "raw-mutton", "raw-cod", "raw-salmon", "rotten-flesh",
+			"arrow", "spider-eye");
+		// A creeper drops 0 to 2 gunpowder and has to be killed before it explodes.
+		BASIC.put("gunpowder", MOB.many());
+		// Endermen are rare and dangerous; slimes only spawn in swamps at night or deep in slime chunks.
+		basic(new Cost(5), "ender-pearl", "slimeball");
+		// Saplings (about 1 leaf block in 20 drops one) and flowers of one biome
+		basic(LOCAL, "birch-sapling", "spruce-sapling", "jungle-sapling", "acacia-sapling", "dark-oak-sapling",
+			"cherry-sapling", "pale-oak-sapling", "mangrove-propagule", "allium", "azure-bluet", "cornflower",
+			"lily-of-the-valley", "red-tulip", "orange-tulip", "white-tulip", "pink-tulip", "pink-petals",
+			"wildflowers");
 		// Wheat in a minute means a village farm or hay bale.
 		BASIC.put("bread", VILLAGE);
 		basic(RARE, "diamond", "emerald");

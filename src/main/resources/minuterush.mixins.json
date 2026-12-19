@@ -3,7 +3,10 @@
 	"package": "com.edwinc125.minuterush.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
-		"EntityPortalMixin"
+		"EntityPortalMixin",
+		"ConsumeItemTriggerMixin",
+		"BredAnimalsTriggerMixin",
+		"TameAnimalTriggerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

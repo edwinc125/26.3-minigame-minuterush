@@ -115,6 +115,13 @@ public final class MinuteRushMod implements ModInitializer {
 				EntityTaskProgress.record(serverPlayer.getUUID(), "block:place:crouch");
 			}
 			BlockState clickedState = world.getBlockState(hitResult.getBlockPos());
+			// Same check as ComposterBlock.useItemOn: anything compostable goes in until the composter is ready.
+			if (clickedState.getBlock() instanceof net.minecraft.world.level.block.ComposterBlock
+					&& !serverPlayer.isSecondaryUseActive()
+					&& heldBefore.has(net.minecraft.core.component.DataComponents.COMPOSTABLE)
+					&& clickedState.getValue(net.minecraft.world.level.block.ComposterBlock.LEVEL) < 8) {
+				EntityTaskProgress.record(serverPlayer.getUUID(), "block:compost");
+			}
 			if (clickedState.getBlock() instanceof net.minecraft.world.level.block.DoorBlock
 					&& !clickedState.getValue(net.minecraft.world.level.block.DoorBlock.OPEN)) {
 				recordDeferredOpen(serverPlayer, hitResult.getBlockPos(), clickedState, "block:open:door");
@@ -150,6 +157,12 @@ public final class MinuteRushMod implements ModInitializer {
 				}
 				if (heldBefore.is(Items.SHEARS)) {
 					recordDeferredToolUse(serverPlayer, hand, heldBefore, "use:shears");
+				}
+				// Same check as DyeItem.interactLivingEntity, which runs after this callback.
+				net.minecraft.world.item.DyeColor dye = heldBefore.get(net.minecraft.core.component.DataComponents.DYE);
+				if (dye != null && entity instanceof net.minecraft.world.entity.animal.sheep.Sheep sheep
+						&& sheep.isAlive() && !sheep.isSheared() && sheep.getColor() != dye) {
+					EntityTaskProgress.record(serverPlayer.getUUID(), "use:dye-sheep");
 				}
 				if (heldBefore.is(Items.FLINT_AND_STEEL)) {
 					// Igniting a creeper.
