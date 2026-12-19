@@ -38,6 +38,7 @@ public final class MinuteRushGame {
 	private final java.util.Set<UUID> lobbyReady = new java.util.HashSet<>();
 	private final java.util.Set<UUID> lobbySpectators = new java.util.HashSet<>();
 	private final TaskHistory taskHistory = new TaskHistory();
+	private TriviaHistory triviaHistory;
 	private final Set<UUID> taskStarted = new java.util.HashSet<>();
 	/** Decides how likely each task difficulty is as the match goes on. */
 	private final com.edwinc125.minuterush.task.DifficultyProgress difficultyProgress =
@@ -707,6 +708,9 @@ public final class MinuteRushGame {
 		}
 		skipVote.clear();
 		taskHistory.selected(selection.id());
+		if (selection.id().startsWith(com.edwinc125.minuterush.task.TriviaCatalog.QUESTION_PREFIX)) {
+			triviaHistory().asked(selection.id());
+		}
 		taskStarted.clear();
 
 		ticksRemaining = config.roundDurationSeconds() * 20;
@@ -743,9 +747,12 @@ public final class MinuteRushGame {
 	 * get ready.
 	 */
 	private void prepareNextRound() {
+		java.util.Collection<ServerPlayer> players = activePlayers();
 		nextSelection = TaskFactory.next(server.overworld(), random, taskHistory.recent(),
 			taskHistory.completed(),
-			activePlayers().size() > 1, arena::taskAvailable,
+			players.size() > 1, id -> arena.taskAvailable(id) && arena.taskPossibleNow(id, players, config, matchTicks)
+				&& !(id.startsWith(com.edwinc125.minuterush.task.TriviaCatalog.QUESTION_PREFIX)
+					&& triviaHistory().isRecent(id)),
 			// N counts everyone in the match, including anyone briefly disconnected (they can rejoin). Counting only
 			// online players would let one dropped connection end the warm-up early, with no way back.
 			difficultyProgress.next(config.difficulty(), participants.size(), matchTicks));
@@ -802,6 +809,14 @@ public final class MinuteRushGame {
 			player.connection.send(new ClientboundSetSubtitleTextPacket(setting.subtitle()));
 		}
 		playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 0.8f, 1.0f + index * 0.08f);
+	}
+
+	private TriviaHistory triviaHistory() {
+		if (triviaHistory == null) {
+			triviaHistory = new TriviaHistory(server.getServerDirectory().resolve("config").resolve("minuterush")
+				.resolve("trivia-history.txt"));
+		}
+		return triviaHistory;
 	}
 
 	private void startDoubleCue() {

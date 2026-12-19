@@ -32,6 +32,8 @@ public enum TaskDifficulty {
 		if (taskId.startsWith("basic:") || taskId.startsWith("stone:") || taskId.startsWith("colour:")) {
 			return null;
 		}
+		BiomeCatalog.Reach reach = BiomeCatalog.reach(taskId);
+		if (reach != null) return reach.difficulty;
 		if (taskId.startsWith("math-easy-")) return EASY;
 		if (taskId.startsWith("math-simple-") || taskId.startsWith("quickfire-")) return SIMPLE;
 		if (taskId.startsWith("death-hard-")) return HARD;
@@ -97,7 +99,12 @@ public enum TaskDifficulty {
 		"pull-lever", "step-on-pressure-plate", "hold-tool", "use-hoe", "throw-snowball",
 		"feed-cow", "feed-pig", "feed-sheep", "feed-chicken", "eat-rotten-flesh", "eat-spider-eye",
 		// Need to dig down through stone
-		"reach-y-20", "reach-y-0"
+		"reach-y-20",
+		// Chickens breed on seeds from grass; any food, berries, saplings and flowers are all around
+		"breed-any", "breed-chicken", "eat-any-food", "eat-sweet-berries", "place-any-sapling", "place-any-flower",
+		// A wooden tool, a flower for dye, seven slabs for a composter, or a little looking around
+		"earn-xp", "strip-log", "make-path", "open-grindstone", "dye-sheep", "compost-item",
+		"stand-on-stone", "stand-on-sand", "stand-on-gravel", "stand-on-crafting-table", "stand-in-darkness"
 	);
 
 	private static final Set<String> MEDIUM_IDS = Set.of(
@@ -111,6 +118,16 @@ public enum TaskDifficulty {
 		// A banner is six wool, a flower pot three smelted bricks; chickens lay an egg only every few minutes
 		"place-banner", "place-flower-pot", "throw-egg",
 		// Hard to reach or survive without gear
-		"fire-damage", "lava-damage", "kill-enderman"
+		"fire-damage", "lava-damage", "kill-enderman",
+		// About 65 blocks of digging
+		"reach-y-0",
+		// Wheat or carrots (a village), food that takes finding, cooking, beds (three wool)
+		"breed-cow", "breed-sheep", "breed-pig", "eat-apple", "eat-bread", "eat-carrot", "eat-potato",
+		"eat-baked-potato", "eat-melon-slice", "eat-dried-kelp", "eat-raw-meat", "eat-cooked-meat",
+		"cook-any-meat", "cook-beef", "cook-porkchop", "cook-chicken", "cook-mutton", "cook-potato", "cook-kelp",
+		"cook-cod", "cook-salmon", "sleep-bed", "sleep-straw-bed", "set-spawn-bed",
+		// Iron, string, paper, leather armour, pumpkins, villages, taming food, effects from mobs or food
+		"earn-xp-10", "wear-armour", "wear-carved-pumpkin", "open-loom", "open-stonecutter", "open-smithing-table",
+		"open-cartography-table", "trade-villager", "tame-animal", "get-poisoned", "get-hunger-effect"
 	);
 }

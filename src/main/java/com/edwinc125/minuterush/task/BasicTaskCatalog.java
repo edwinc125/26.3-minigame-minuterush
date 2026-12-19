@@ -86,7 +86,29 @@ public final class BasicTaskCatalog {
 			vegetation("red-shrub", Blocks.RED_SHRUB, 0.50),
 			vegetation("leaf-litter", Blocks.LEAF_LITTER, 0.50),
 			block("terracotta", Blocks.TERRACOTTA, 0.40),
-			placeOnly("straw-bed", Blocks.STRAW_BED, 0.40)
+			placeOnly("straw-bed", Blocks.STRAW_BED, 0.40),
+			// Mob drops: animals everywhere, hostile mobs at night (see TaskTiming), fish in water
+			item("raw-beef", Items.BEEF, 0.60), item("raw-porkchop", Items.PORKCHOP, 0.60),
+			item("raw-chicken", Items.CHICKEN, 0.60), item("raw-mutton", Items.MUTTON, 0.60),
+			item("rotten-flesh", Items.ROTTEN_FLESH, 0.60), item("arrow", Items.ARROW, 0.50),
+			item("spider-eye", Items.SPIDER_EYE, 0.50), item("gunpowder", Items.GUNPOWDER, 0.40),
+			item("raw-cod", Items.COD, 0.40), item("raw-salmon", Items.SALMON, 0.40),
+			item("ender-pearl", Items.ENDER_PEARL, 0.25), item("slimeball", Items.SLIME_BALL, 0.20),
+			// Saplings and flowers, each only where it grows (see TaskRequirements)
+			vegetation("birch-sapling", Blocks.BIRCH_SAPLING, 0.50),
+			vegetation("spruce-sapling", Blocks.SPRUCE_SAPLING, 0.50),
+			vegetation("jungle-sapling", Blocks.JUNGLE_SAPLING, 0.40),
+			vegetation("acacia-sapling", Blocks.ACACIA_SAPLING, 0.40),
+			vegetation("dark-oak-sapling", Blocks.DARK_OAK_SAPLING, 0.40),
+			vegetation("cherry-sapling", Blocks.CHERRY_SAPLING, 0.40),
+			vegetation("pale-oak-sapling", Blocks.PALE_OAK_SAPLING, 0.40),
+			vegetation("mangrove-propagule", Blocks.MANGROVE_PROPAGULE, 0.40),
+			vegetation("allium", Blocks.ALLIUM, 0.40), vegetation("azure-bluet", Blocks.AZURE_BLUET, 0.50),
+			vegetation("cornflower", Blocks.CORNFLOWER, 0.50),
+			vegetation("lily-of-the-valley", Blocks.LILY_OF_THE_VALLEY, 0.40),
+			vegetation("red-tulip", Blocks.RED_TULIP, 0.40), vegetation("orange-tulip", Blocks.ORANGE_TULIP, 0.40),
+			vegetation("white-tulip", Blocks.WHITE_TULIP, 0.40), vegetation("pink-tulip", Blocks.PINK_TULIP, 0.40),
+			vegetation("pink-petals", Blocks.PINK_PETALS, 0.40), vegetation("wildflowers", Blocks.WILDFLOWERS, 0.40)
 		);
 	}
 

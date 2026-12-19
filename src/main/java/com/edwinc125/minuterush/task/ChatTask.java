@@ -9,11 +9,20 @@ import net.minecraft.server.level.ServerPlayer;
 public class ChatTask implements MinuteRushTask {
 	private final String prompt;
 	private final java.util.function.Predicate<String> matcher;
+	/** For answers that depend on the player (their biome, their Y level); null for a fixed answer. */
+	private final java.util.function.BiPredicate<ServerPlayer, String> playerMatcher;
 	private final Map<UUID, Boolean> completed = new HashMap<>();
 
 	public ChatTask(String prompt, java.util.function.Predicate<String> matcher) {
 		this.prompt = prompt;
 		this.matcher = matcher;
+		this.playerMatcher = null;
+	}
+
+	public ChatTask(String prompt, java.util.function.BiPredicate<ServerPlayer, String> playerMatcher) {
+		this.prompt = prompt;
+		this.matcher = ignored -> false;
+		this.playerMatcher = playerMatcher;
 	}
 
 	@Override
@@ -28,6 +37,12 @@ public class ChatTask implements MinuteRushTask {
 	}
 
 	public void accept(ServerPlayer player, String message) {
+		if (playerMatcher != null) {
+			if (completed.containsKey(player.getUUID()) && playerMatcher.test(player, message.trim())) {
+				completed.put(player.getUUID(), true);
+			}
+			return;
+		}
 		accept(player.getUUID(), message);
 	}
 

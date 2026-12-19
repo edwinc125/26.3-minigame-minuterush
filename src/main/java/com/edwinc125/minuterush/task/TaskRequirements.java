@@ -52,6 +52,11 @@ public final class TaskRequirements {
 			subject = wood + "-log";
 		} else if (subject.startsWith("stripped-")) {
 			subject = subject.substring("stripped-".length());
+		} else if (subject.endsWith("-sapling") && !subject.equals("poplar-sapling")) {
+			// A sapling grows where its tree does.
+			subject = subject.substring(0, subject.length() - "-sapling".length()) + "-log";
+		} else if (subject.equals("mangrove-propagule")) {
+			subject = "mangrove-log";
 		}
 		return switch (subject) {
 			// The arena survey covers the overworld; do not assume Nether wood is reachable there.
@@ -84,6 +89,28 @@ public final class TaskRequirements {
 			case "sunflower" -> biome(keys(Biomes.SUNFLOWER_PLAINS));
 			case "hit-horse" -> biome(tag(BiomeTags.IS_SAVANNA).or(keys(Biomes.PLAINS, Biomes.SUNFLOWER_PLAINS)));
 			case "hit-villager", "kill-villager", "ring-bell", "feed-cat" -> VILLAGE;
+			// Wheat, carrots and potatoes in a minute: a village farm. Crops don't grow wild.
+			case "harvest-crop", "breed-cow", "breed-sheep", "breed-pig", "eat-bread", "eat-carrot", "eat-potato",
+				"eat-baked-potato", "cook-potato", "trade-villager", "sleep-straw-bed" -> VILLAGE;
+			case "eat-melon-slice" -> new Requirement(List.of(tag(BiomeTags.IS_JUNGLE)), true);
+			case "eat-sweet-berries" -> biome(tag(BiomeTags.IS_TAIGA));
+			case "eat-dried-kelp", "cook-kelp" -> biome(tag(BiomeTags.IS_OCEAN));
+			case "raw-cod", "raw-salmon", "cook-cod", "cook-salmon" -> biome(SQUID);
+			case "eat-pufferfish" -> biome(keys(Biomes.WARM_OCEAN, Biomes.LUKEWARM_OCEAN, Biomes.DEEP_LUKEWARM_OCEAN));
+			case "stand-powder-snow" -> biome(keys(Biomes.GROVE, Biomes.SNOWY_SLOPES));
+			case "consume-honey-bottle" -> biome(keys(Biomes.PLAINS, Biomes.SUNFLOWER_PLAINS, Biomes.MEADOW,
+				Biomes.FLOWER_FOREST, Biomes.CHERRY_GROVE));
+			case "stand-on-sand" -> biome(tag(BiomeTags.IS_BEACH).or(tag(BiomeTags.IS_RIVER))
+				.or(tag(BiomeTags.IS_BADLANDS)).or(keys(Biomes.DESERT)));
+			// Flowers of one or a few biomes
+			case "allium" -> biome(keys(Biomes.FLOWER_FOREST, Biomes.MEADOW));
+			case "lily-of-the-valley" -> biome(keys(Biomes.FLOWER_FOREST));
+			case "azure-bluet", "cornflower" -> biome(keys(Biomes.PLAINS, Biomes.SUNFLOWER_PLAINS, Biomes.FLOWER_FOREST,
+				Biomes.MEADOW));
+			case "red-tulip", "orange-tulip", "white-tulip", "pink-tulip" -> biome(keys(Biomes.PLAINS,
+				Biomes.SUNFLOWER_PLAINS, Biomes.FLOWER_FOREST));
+			case "pink-petals" -> biome(keys(Biomes.CHERRY_GROVE));
+			case "wildflowers" -> biome(keys(Biomes.BIRCH_FOREST, Biomes.OLD_GROWTH_BIRCH_FOREST, Biomes.MEADOW));
 			// Hay bales and wheat in a minute: a village
 			case "straw-bed", "craft-straw-bed", "bread", "craft-bread", "craft-cake" -> VILLAGE;
 			// Emeralds come from villager trades or from ore in mountains/hills.

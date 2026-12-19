@@ -32,7 +32,7 @@ public final class MinuteRushCommands {
 				.then(Commands.argument("category", StringArgumentType.word())
 					.suggests((context, builder) -> SharedSuggestionProvider.suggest(
 						java.util.List.of("movement", "crafting", "combat", "basic", "interactive",
-							"death", "quickfire", "maths"), builder))
+							"death", "quickfire", "maths", "survival", "biomes"), builder))
 					.executes(context -> testStart(context.getSource(), gameSupplier,
 						StringArgumentType.getString(context, "category")))))
 			.then(Commands.literal("reset")
