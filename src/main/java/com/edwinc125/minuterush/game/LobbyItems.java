@@ -76,7 +76,7 @@ public final class LobbyItems {
 		return action(stack) != Action.NONE;
 	}
 
-	private static ItemStack item(net.minecraft.world.item.Item item, String name, ChatFormatting color,
+	static ItemStack item(net.minecraft.world.item.Item item, String name, ChatFormatting color,
 			String... lore) {
 		ItemStack stack = new ItemStack(item);
 		stack.set(DataComponents.CUSTOM_NAME,

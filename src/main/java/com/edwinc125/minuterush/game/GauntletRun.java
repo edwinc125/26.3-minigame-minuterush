@@ -126,6 +126,10 @@ final class GauntletRun {
 		return tasks;
 	}
 
+	boolean anyOrder() {
+		return anyOrder;
+	}
+
 	int taskCount() {
 		return tasks.size();
 	}
@@ -166,6 +170,8 @@ final class GauntletRun {
 			for (int i = 0; i < tasks.size(); i++) {
 				player.sendSystemMessage(numberedLine(i));
 			}
+			player.sendSystemMessage(Component.literal("Right click the Task List in your last hotbar slot to see "
+				+ "what you have done and to replace a task.").withStyle(ChatFormatting.GRAY));
 			host.title(player, Component.literal("GAUNTLET").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
 				Component.literal(tasks.size() + " tasks, any order").withStyle(ChatFormatting.WHITE));
 			host.sound(player, SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 1.2f);

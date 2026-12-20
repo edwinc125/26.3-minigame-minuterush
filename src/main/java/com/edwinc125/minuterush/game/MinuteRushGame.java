@@ -248,6 +248,25 @@ public final class MinuteRushGame {
 		config = config.withGauntletAnyOrder(anyOrder);
 	}
 
+	/** Right click on the task list item opens the task list book. */
+	public boolean handleTaskListUse(ServerPlayer player, net.minecraft.world.InteractionHand hand) {
+		if (!TaskListItem.is(player.getItemInHand(hand))) {
+			return false;
+		}
+		List<Component> pages = taskListPages(player);
+		if (pages != null) {
+			com.edwinc125.minuterush.command.ConfigBook.openPages(player, "Gauntlet tasks", pages);
+		}
+		return true;
+	}
+
+	private void removeTaskListItems() {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			TaskListItem.remove(player);
+		}
+		TaskListItem.discardDropped(server);
+	}
+
 	/** The task list book's pages for this player, or null when no Gauntlet is running. */
 	public List<Component> taskListPages(ServerPlayer player) {
 		if (run == null || !isParticipant(player)) {
@@ -1550,6 +1569,14 @@ public final class MinuteRushGame {
 			endRun(result);
 			return;
 		}
+		if (matchTicks % 10 == 0 && run.anyOrder()) {
+			TaskListItem.discardDropped(server);
+			for (ServerPlayer player : activePlayers()) {
+				if (player.isAlive()) {
+					TaskListItem.ensure(player);
+				}
+			}
+		}
 		if (matchTicks % 10 == 0) {
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 				if (!participants.contains(player.getUUID())) {
@@ -1588,12 +1615,14 @@ public final class MinuteRushGame {
 		server.getPlayerList().broadcastSystemMessage(Component.literal("Use /minute-rush start to play again.")
 			.withStyle(ChatFormatting.GRAY), false);
 		playSound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+		removeTaskListItems();
 		run.showFinalStandings(server.getPlayerList().getPlayers());
 		updatePresentation();
 	}
 
 	private void clearRun() {
 		if (run != null) {
+			removeTaskListItems();
 			run.clear(server.getPlayerList().getPlayers());
 			run = null;
 		}
