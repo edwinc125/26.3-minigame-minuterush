@@ -6,8 +6,9 @@ import java.util.Random;
 
 /**
  * Quickfire trivia, answered in chat. Hand-written questions each have their own task id, so one answered in a
- * match is not asked again in that match (and MinuteRushGame keeps the last few across matches too). Two
- * families are generated fresh each round from game data: stack sizes and recipe amounts.
+ * match is not asked again in that match (and MinuteRushGame keeps the last few across matches too). Questions that
+ * share one shape (stack sizes, recipe amounts, crafting ingredients, enchantment levels, villager workstations and
+ * smelting) are templates instead: each round fills one in from the tables below.
  */
 public final class TriviaCatalog {
 	private TriviaCatalog() {}
@@ -15,8 +16,9 @@ public final class TriviaCatalog {
 	/** Ids of the hand-written questions start with this. */
 	public static final String QUESTION_PREFIX = "quickfire-trivia:";
 	/** All trivia together comes up about as often as two ordinary quickfire tasks. */
-	static final double HAND_WRITTEN_WEIGHT = 1.4;
-	static final double TEMPLATE_WEIGHT = 0.3;
+	static final double HAND_WRITTEN_WEIGHT = 1.1;
+	/** Per template; there are six. */
+	static final double TEMPLATE_WEIGHT = 0.15;
 
 	record Question(String id, String question, List<String> answers) {}
 
@@ -74,20 +76,6 @@ public final class TriviaCatalog {
 			"weakness", "potion of weakness", "splash potion of weakness"),
 		q("piglin-barter", "What do you give a piglin to barter with it?", "gold", "gold ingot"),
 		q("piglin-armor", "Armour made of which material stops piglins attacking you?", "gold", "golden"),
-		// Villagers
-		q("librarian", "Which block does a librarian work at?", "lectern"),
-		q("farmer", "Which block does a farmer work at?", "composter"),
-		q("fletcher", "Which block does a fletcher work at?", "fletching table"),
-		q("cleric", "Which block does a cleric work at?", "brewing stand"),
-		q("armorer", "Which block does an armorer work at?", "blast furnace"),
-		q("butcher", "Which block does a butcher work at?", "smoker"),
-		q("cartographer", "Which block does a cartographer work at?", "cartography table"),
-		q("toolsmith", "Which block does a toolsmith work at?", "smithing table"),
-		q("weaponsmith", "Which block does a weaponsmith work at?", "grindstone"),
-		q("mason", "Which block does a mason work at?", "stonecutter"),
-		q("shepherd", "Which block does a shepherd work at?", "loom"),
-		q("leatherworker", "Which block does a leatherworker work at?", "cauldron"),
-		q("fisherman", "Which block does a fisherman work at?", "barrel"),
 		q("villager-currency", "Which item do villagers trade with?", "emerald"),
 		// World and numbers
 		q("bottom-y", "What Y level is the bottom of the Overworld?", "-64"),
@@ -130,11 +118,6 @@ public final class TriviaCatalog {
 		q("repair", "Which block repairs tools and adds enchanted books?", "anvil"),
 		q("best-fuel", "Which fuel smelts the most items?", "lava bucket", "lava", "bucket of lava"),
 		q("coal-smelts", "How many items does one piece of coal smelt?", "8"),
-		q("smelt-sand", "What do you get when you smelt sand?", "glass"),
-		q("smelt-cobblestone", "What do you get when you smelt cobblestone?", "stone"),
-		q("smelt-clay", "What do you get when you smelt a clay ball?", "brick"),
-		q("smelt-log", "What do you get when you smelt a log?", "charcoal"),
-		q("smelt-iron", "What do you get when you smelt raw iron?", "iron ingot", "iron"),
 		q("compass", "Which item always points to the world spawn?", "compass"),
 		q("recovery-compass", "Which item points to where you last died?", "recovery compass"),
 		q("respawn-anchor", "Which block sets your respawn point in the Nether?", "respawn anchor"),
@@ -149,9 +132,6 @@ public final class TriviaCatalog {
 		q("mending", "Which enchantment repairs gear with experience orbs?", "mending"),
 		q("infinity", "Which bow enchantment means you only need one arrow?", "infinity"),
 		q("riptide", "Which trident enchantment launches you through water and rain?", "riptide"),
-		q("sharpness-max", "What is the highest level of Sharpness?", "5", "v"),
-		q("fortune-max", "What is the highest level of Fortune?", "3", "iii"),
-		q("protection-max", "What is the highest level of Protection?", "4", "iv"),
 		q("awkward-potion", "Which Nether plant turns a water bottle into an awkward potion?", "nether wart"),
 		q("brewing-fuel", "Which item fuels a brewing stand?", "blaze powder"),
 		q("splash-potion", "Which ingredient makes a potion a splash potion?", "gunpowder"),
@@ -212,6 +192,95 @@ public final class TriviaCatalog {
 		new Recipe("diamond pickaxe", "diamond pickaxes", 3, "diamonds"),
 		new Recipe("stone sword", "stone swords", 2, "cobblestone"));
 
+	/**
+	 * A crafting recipe for "name one of the materials". {@code common} materials are named in the question as not
+	 * counting, so the answer takes some thought; {@code answers} are the rest, with other names players use.
+	 */
+	record Ingredients(String output, List<String> common, List<String> answers) {}
+
+	static final List<Ingredients> INGREDIENTS = List.of(
+		new Ingredients("an enchanting table", List.of(), List.of("book", "diamond", "obsidian")),
+		new Ingredients("an anvil", List.of(), List.of("iron block", "block of iron", "iron ingot", "iron")),
+		new Ingredients("a beacon", List.of(), List.of("glass", "nether star", "obsidian")),
+		new Ingredients("a piston", List.of("planks", "cobblestone"), List.of("iron ingot", "iron", "redstone",
+			"redstone dust")),
+		new Ingredients("a bookshelf", List.of("planks"), List.of("book")),
+		new Ingredients("TNT", List.of(), List.of("gunpowder", "sand", "red sand")),
+		new Ingredients("a jukebox", List.of("planks"), List.of("diamond")),
+		new Ingredients("a hopper", List.of(), List.of("iron ingot", "iron", "chest")),
+		new Ingredients("an observer", List.of("cobblestone"), List.of("redstone", "redstone dust", "quartz",
+			"nether quartz")),
+		new Ingredients("a dispenser", List.of("cobblestone"), List.of("bow", "redstone", "redstone dust")),
+		new Ingredients("a lantern", List.of(), List.of("iron nugget", "torch")),
+		new Ingredients("a cake", List.of(), List.of("milk", "milk bucket", "bucket of milk", "sugar", "egg",
+			"wheat")),
+		new Ingredients("a clock", List.of(), List.of("gold ingot", "gold", "redstone", "redstone dust")),
+		new Ingredients("a compass", List.of(), List.of("iron ingot", "iron", "redstone", "redstone dust")),
+		new Ingredients("a brewing stand", List.of("cobblestone"), List.of("blaze rod")),
+		new Ingredients("a campfire", List.of("sticks"), List.of("coal", "charcoal", "log", "wood")),
+		new Ingredients("a bow", List.of("sticks"), List.of("string")),
+		new Ingredients("a fishing rod", List.of("sticks"), List.of("string")),
+		new Ingredients("a lead", List.of(), List.of("string", "slimeball", "slime ball")),
+		new Ingredients("a book", List.of(), List.of("paper", "leather")),
+		new Ingredients("a crossbow", List.of("sticks", "string"), List.of("iron ingot", "iron", "tripwire hook")),
+		new Ingredients("a painting", List.of("sticks"), List.of("wool")),
+		new Ingredients("an item frame", List.of("sticks"), List.of("leather")),
+		new Ingredients("an end crystal", List.of(), List.of("glass", "eye of ender", "ender eye", "ghast tear")),
+		new Ingredients("a respawn anchor", List.of(), List.of("crying obsidian", "glowstone")),
+		new Ingredients("a golden carrot", List.of(), List.of("carrot", "gold nugget")),
+		new Ingredients("scaffolding", List.of(), List.of("bamboo", "string")),
+		new Ingredients("a spyglass", List.of(), List.of("amethyst shard", "amethyst", "copper ingot", "copper")),
+		new Ingredients("a conduit", List.of(), List.of("heart of the sea", "nautilus shell")),
+		new Ingredients("a shield", List.of("planks"), List.of("iron ingot", "iron")),
+		new Ingredients("a map", List.of(), List.of("paper", "compass")),
+		new Ingredients("a daylight detector", List.of("glass"), List.of("quartz", "nether quartz", "wooden slab",
+			"slab")));
+
+	/** Enchantments by highest level. Single-level ones (Mending, Silk Touch...) are left out. */
+	record Enchantment(String name, int maxLevel) {}
+
+	static final List<Enchantment> ENCHANTMENTS = List.of(new Enchantment("Sharpness", 5),
+		new Enchantment("Smite", 5), new Enchantment("Bane of Arthropods", 5), new Enchantment("Efficiency", 5),
+		new Enchantment("Power", 5), new Enchantment("Impaling", 5), new Enchantment("Density", 5),
+		new Enchantment("Protection", 4), new Enchantment("Fire Protection", 4),
+		new Enchantment("Blast Protection", 4), new Enchantment("Projectile Protection", 4),
+		new Enchantment("Feather Falling", 4), new Enchantment("Piercing", 4), new Enchantment("Breach", 4),
+		new Enchantment("Unbreaking", 3), new Enchantment("Fortune", 3), new Enchantment("Looting", 3),
+		new Enchantment("Respiration", 3), new Enchantment("Depth Strider", 3), new Enchantment("Thorns", 3),
+		new Enchantment("Loyalty", 3), new Enchantment("Riptide", 3), new Enchantment("Quick Charge", 3),
+		new Enchantment("Lure", 3), new Enchantment("Luck of the Sea", 3), new Enchantment("Soul Speed", 3),
+		new Enchantment("Swift Sneak", 3), new Enchantment("Sweeping Edge", 3), new Enchantment("Wind Burst", 3),
+		new Enchantment("Knockback", 2), new Enchantment("Fire Aspect", 2), new Enchantment("Punch", 2),
+		new Enchantment("Frost Walker", 2));
+
+	private static final List<String> ROMAN = List.of("", "i", "ii", "iii", "iv", "v");
+
+	/** Villager professions and the block each works at. */
+	record Workstation(String profession, List<String> answers) {}
+
+	static final List<Workstation> WORKSTATIONS = List.of(new Workstation("librarian", List.of("lectern")),
+		new Workstation("farmer", List.of("composter")), new Workstation("fletcher", List.of("fletching table")),
+		new Workstation("cleric", List.of("brewing stand")), new Workstation("armorer", List.of("blast furnace")),
+		new Workstation("butcher", List.of("smoker")),
+		new Workstation("cartographer", List.of("cartography table")),
+		new Workstation("toolsmith", List.of("smithing table")), new Workstation("weaponsmith", List.of("grindstone")),
+		new Workstation("mason", List.of("stonecutter")), new Workstation("shepherd", List.of("loom")),
+		new Workstation("leatherworker", List.of("cauldron")), new Workstation("fisherman", List.of("barrel")));
+
+	/** What goes in a furnace, and what comes out. */
+	record Smelt(String input, List<String> answers) {}
+
+	static final List<Smelt> SMELTS = List.of(new Smelt("sand", List.of("glass")),
+		new Smelt("cobblestone", List.of("stone")), new Smelt("stone", List.of("smooth stone")),
+		new Smelt("a clay ball", List.of("brick")), new Smelt("a clay block", List.of("terracotta")),
+		new Smelt("a log", List.of("charcoal")), new Smelt("raw iron", List.of("iron ingot", "iron")),
+		new Smelt("raw gold", List.of("gold ingot", "gold")), new Smelt("raw copper", List.of("copper ingot", "copper")),
+		new Smelt("ancient debris", List.of("netherite scrap")), new Smelt("a cactus", List.of("green dye")),
+		new Smelt("kelp", List.of("dried kelp")), new Smelt("netherrack", List.of("nether brick")),
+		new Smelt("a potato", List.of("baked potato")), new Smelt("wet sponge", List.of("sponge")),
+		new Smelt("a chorus fruit", List.of("popped chorus fruit")), new Smelt("sea pickle", List.of("lime dye")),
+		new Smelt("raw beef", List.of("steak", "cooked beef")));
+
 	static List<TaskFactory.Selection> generate(Random random) {
 		List<TaskFactory.Selection> tasks = new ArrayList<>();
 		double weight = HAND_WRITTEN_WEIGHT / QUESTIONS.size();
@@ -227,7 +296,33 @@ public final class TriviaCatalog {
 		tasks.add(new TaskFactory.Selection("quickfire-trivia-recipe", ask("How many " + recipe.ingredient()
 			+ " do you need to craft " + count + " " + recipe.outputs() + "?",
 			List.of(String.valueOf(recipe.amount() * count))), TEMPLATE_WEIGHT, "quickfire"));
+		tasks.add(template("quickfire-trivia-ingredient", ingredientQuestion(pick(random, INGREDIENTS))));
+		tasks.add(template("quickfire-trivia-enchant", enchantmentQuestion(pick(random, ENCHANTMENTS))));
+		Workstation workstation = pick(random, WORKSTATIONS);
+		tasks.add(template("quickfire-trivia-workstation", ask("Which block does "
+			+ TaskText.withArticle(workstation.profession()) + " work at?", workstation.answers())));
+		Smelt smelt = pick(random, SMELTS);
+		tasks.add(template("quickfire-trivia-smelt", ask("What do you get when you smelt " + smelt.input() + "?",
+			smelt.answers())));
 		return tasks;
+	}
+
+	static ChatTask ingredientQuestion(Ingredients recipe) {
+		String apart = recipe.common().isEmpty() ? "" : " apart from " + String.join(" and ", recipe.common());
+		return ask("Name one material" + apart + " needed to craft " + recipe.output() + ".", recipe.answers());
+	}
+
+	static ChatTask enchantmentQuestion(Enchantment enchantment) {
+		return ask("What is the highest level of " + enchantment.name() + "?",
+			List.of(String.valueOf(enchantment.maxLevel()), ROMAN.get(enchantment.maxLevel())));
+	}
+
+	private static TaskFactory.Selection template(String id, ChatTask task) {
+		return new TaskFactory.Selection(id, task, TEMPLATE_WEIGHT, "quickfire");
+	}
+
+	private static <T> T pick(Random random, List<T> options) {
+		return options.get(random.nextInt(options.size()));
 	}
 
 	static ChatTask ask(String question, List<String> answers) {

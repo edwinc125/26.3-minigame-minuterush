@@ -62,6 +62,42 @@ class SurvivalAndQuickfireTaskTest {
 	}
 
 	@Test
+	void ingredientQuestionsAcceptTheirMaterialsButNotTheExcludedOnes() {
+		for (TriviaCatalog.Ingredients recipe : TriviaCatalog.INGREDIENTS) {
+			ChatTask task = TriviaCatalog.ingredientQuestion(recipe);
+			for (String answer : recipe.answers()) assertTrue(task.matches(answer), recipe.output() + ": " + answer);
+			for (String common : recipe.common()) {
+				assertFalse(task.matches(common), recipe.output() + ": " + common);
+				assertTrue(task.description().contains(common), task.description());
+			}
+		}
+		assertEquals("Trivia: Name one material apart from planks needed to craft a jukebox. (answer in chat)",
+			TriviaCatalog.ingredientQuestion(TriviaCatalog.INGREDIENTS.stream()
+				.filter(recipe -> recipe.output().equals("a jukebox")).findFirst().orElseThrow()).description());
+	}
+
+	@Test
+	void enchantmentQuestionsTakeDigitsWordsOrNumerals() {
+		ChatTask sharpness = TriviaCatalog.enchantmentQuestion(new TriviaCatalog.Enchantment("Sharpness", 5));
+		assertTrue(sharpness.matches("5"));
+		assertTrue(sharpness.matches("five"));
+		assertTrue(sharpness.matches("V"));
+		assertFalse(sharpness.matches("4"));
+		for (TriviaCatalog.Enchantment enchantment : TriviaCatalog.ENCHANTMENTS) {
+			assertTrue(TriviaCatalog.enchantmentQuestion(enchantment).matches(String.valueOf(enchantment.maxLevel())));
+		}
+	}
+
+	@Test
+	void everyTemplateComesUpEachRound() {
+		Set<String> ids = new HashSet<>();
+		for (TaskFactory.Selection selection : TriviaCatalog.generate(new Random(3))) ids.add(selection.id());
+		for (String id : List.of("stack", "recipe", "ingredient", "enchant", "workstation", "smelt")) {
+			assertTrue(ids.contains("quickfire-trivia-" + id), id);
+		}
+	}
+
+	@Test
 	void scrambledWordsAreNeverTheWordItself() {
 		Random random = new Random(7);
 		for (String word : WordPuzzles.SHORT) {
