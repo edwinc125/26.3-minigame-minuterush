@@ -1350,6 +1350,20 @@ public final class MinuteRushGame {
 		}
 	}
 
+	/** Whether the game decides what a death costs this player: match participants and category testers. */
+	public boolean involvesPlayer(ServerPlayer player) {
+		return isMatchInProgress() && isParticipant(player) || isCategoryTest(player);
+	}
+
+	/**
+	 * Whether this death keeps the player's items and XP. In Minute Rush that is any death during a death, kill or
+	 * player task round, or within the grace period after it. {@code causes} are the death task events this death
+	 * counts for ({@link com.edwinc125.minuterush.task.DeathCauses}), for modes that judge each death by what it does.
+	 */
+	public boolean keepsInventoryOnDeath(ServerPlayer player, List<String> causes) {
+		return involvesPlayer(player) && arena.keepInventoryActive();
+	}
+
 	public void playerDied(ServerPlayer player) {
 		if (state == MatchState.ROUND_ACTIVE && isDeathTask()) {
 			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
