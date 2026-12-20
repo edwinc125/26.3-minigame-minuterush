@@ -24,7 +24,7 @@ public final class DeathTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		begin(player.getUUID());
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.DARK_RED));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.DARK_RED));
 	}
 
 	@Override

@@ -21,7 +21,7 @@ public final class BiomeChangeTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		start.put(player.getUUID(), biome(player));
-		player.sendSystemMessage(Component.literal(description()).withStyle(ChatFormatting.AQUA));
+		TaskMessages.send(player, Component.literal(description()).withStyle(ChatFormatting.AQUA));
 	}
 
 	@Override

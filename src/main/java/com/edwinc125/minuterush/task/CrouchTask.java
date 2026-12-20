@@ -24,7 +24,7 @@ public final class CrouchTask implements MinuteRushTask {
 	public void begin(ServerPlayer player) {
 		UUID id = player.getUUID();
 		progress.put(id, new CrouchProgress(target, player.isCrouching()));
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
 	}
 
 	@Override

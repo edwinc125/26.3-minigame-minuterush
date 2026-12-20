@@ -22,7 +22,7 @@ public final class WaterLandingTask implements MinuteRushTask {
 		falling.put(player.getUUID(), false);
 		previouslyInFluid.put(player.getUUID(), inFluid(player));
 		startY.put(player.getUUID(), player.getY());
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
 	}
 
 	@Override

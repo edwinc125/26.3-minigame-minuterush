@@ -22,7 +22,7 @@ public final class LookTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		complete.put(player.getUUID(), false);
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
 	}
 
 	@Override

@@ -23,7 +23,7 @@ public final class SpawnPointTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		start.put(player.getUUID(), player.getRespawnConfig());
-		player.sendSystemMessage(Component.literal(description()).withStyle(ChatFormatting.AQUA));
+		TaskMessages.send(player, Component.literal(description()).withStyle(ChatFormatting.AQUA));
 	}
 
 	@Override

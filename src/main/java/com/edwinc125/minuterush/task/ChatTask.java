@@ -33,7 +33,7 @@ public class ChatTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		begin(player.getUUID());
-		player.sendSystemMessage(Component.literal(prompt).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+		TaskMessages.send(player, Component.literal(prompt).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
 	}
 
 	public void accept(ServerPlayer player, String message) {

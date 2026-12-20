@@ -26,6 +26,8 @@ final class MatchAnnouncements {
 				setting("PvP", onOff(config.pvp())),
 				setting("Tasks", Component.literal(String.valueOf(config.gauntletTasks()))
 					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)),
+				setting("Layout", Component.literal(config.gauntletAnyOrder() ? "Any order" : "In order")
+					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)),
 				setting("Time limit", Component.literal(config.gauntletMinutes() + " minutes")
 					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)));
 		}

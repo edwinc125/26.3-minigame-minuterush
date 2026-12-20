@@ -38,7 +38,7 @@ class MinuteRushConfigTest {
 		assertEquals(com.edwinc125.minuterush.task.MatchDifficulty.MEDIUM, gauntlet.effectiveDifficulty());
 		assertEquals(com.edwinc125.minuterush.task.MatchDifficulty.PROGRESSIVE,
 			MinuteRushConfig.DEFAULT.effectiveDifficulty());
-		assertEquals("Match settings: Gauntlet, 12 tasks, time limit 20 minutes, difficulty medium (progressive isn't"
+		assertEquals("Match settings: Gauntlet, 12 tasks in order, time limit 20 minutes, difficulty medium (progressive isn't"
 			+ " available in Gauntlet), PvP on.", gauntlet.withGauntletTasks(12).withGauntletMinutes(20)
 			.matchStartSummary());
 	}

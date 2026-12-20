@@ -22,7 +22,7 @@ public final class YLevelTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		progress.put(player.getUUID(), new YLevelProgress(level, player.getY()));
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
 	}
 
 	@Override

@@ -33,7 +33,7 @@ public final class EventCountTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		baselines.put(player.getUUID(), count(player.getUUID()));
-		player.sendSystemMessage(Component.literal(prompt).withStyle(ChatFormatting.GOLD));
+		TaskMessages.send(player, Component.literal(prompt).withStyle(ChatFormatting.GOLD));
 	}
 
 	@Override

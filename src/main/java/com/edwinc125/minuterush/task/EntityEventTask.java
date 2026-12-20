@@ -24,7 +24,7 @@ public final class EntityEventTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		baselines.put(player.getUUID(), EntityTaskProgress.count(player.getUUID(), event));
-		player.sendSystemMessage(Component.literal(prompt).withStyle(net.minecraft.ChatFormatting.RED));
+		TaskMessages.send(player, Component.literal(prompt).withStyle(net.minecraft.ChatFormatting.RED));
 	}
 
 	@Override

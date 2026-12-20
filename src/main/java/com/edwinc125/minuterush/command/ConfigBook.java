@@ -57,6 +57,7 @@ public final class ConfigBook {
 	private static final int BONUSES_PAGE = 7;
 	private static final int TASKS_PAGE = 8;
 	private static final int TIME_LIMIT_PAGE = 9;
+	private static final int LAYOUT_PAGE = 10;
 
 	private ConfigBook() {}
 
@@ -65,10 +66,15 @@ public final class ConfigBook {
 	 * is then sent its real held item back. Nothing changes on the server.
 	 */
 	public static void open(ServerPlayer player, MinuteRushConfig config, boolean locked) {
+		openPages(player, "Minute Rush", pages(config, locked));
+	}
+
+	/** Opens any book of pages the same way, e.g. the Gauntlet task list. */
+	public static void openPages(ServerPlayer player, String title, List<Component> content) {
 		ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
-		List<Filterable<Component>> pages = pages(config, locked).stream().map(Filterable::passThrough).toList();
+		List<Filterable<Component>> pages = content.stream().map(Filterable::passThrough).toList();
 		book.set(DataComponents.WRITTEN_BOOK_CONTENT,
-			new WrittenBookContent(Filterable.passThrough("Minute Rush"), "Minute Rush", 0, pages, true));
+			new WrittenBookContent(Filterable.passThrough(title), "Minute Rush", 0, pages, true));
 		int slot = player.getInventory().getSelectedSlot();
 		player.connection.send(new ClientboundSetPlayerInventoryPacket(slot, book));
 		player.connection.send(new ClientboundOpenBookPacket(InteractionHand.MAIN_HAND));
@@ -94,7 +100,7 @@ public final class ConfigBook {
 	static List<Component> pages(MinuteRushConfig config, boolean locked) {
 		return List.of(overview(config, locked), modePage(config, locked), difficultyPage(config, locked),
 			pvpPage(config, locked), pointsPage(config, locked), timePage(config, locked), bonusesPage(config, locked),
-			tasksPage(config, locked), timeLimitPage(config, locked));
+			tasksPage(config, locked), timeLimitPage(config, locked), layoutPage(config, locked));
 	}
 
 	/**
@@ -112,6 +118,7 @@ public final class ConfigBook {
 			page.append(summary("Difficulty", difficultySummary(config), DIFFICULTY_PAGE))
 				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
 				.append(summary("Tasks", String.valueOf(config.gauntletTasks()), TASKS_PAGE))
+				.append(summary("Layout", config.gauntletAnyOrder() ? "Any order" : "In order", LAYOUT_PAGE))
 				.append(summary("Time limit", config.gauntletMinutes() + " min", TIME_LIMIT_PAGE));
 		} else {
 			page.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
@@ -160,6 +167,15 @@ public final class ConfigBook {
 			"How many tasks are in the list, " + MinuteRushConfig.MIN_GAUNTLET_TASKS + " to "
 				+ MinuteRushConfig.MAX_GAUNTLET_TASKS + "."));
 		return page.append(footer());
+	}
+
+	private static Component layoutPage(MinuteRushConfig config, boolean locked) {
+		return heading("Layout")
+			.append(option("In order", !config.gauntletAnyOrder(), locked, "layout in-order",
+				"One task at a time. Finish it to see the next."))
+			.append(option("Any order", config.gauntletAnyOrder(), locked, "layout any-order",
+				"See every task at once and do them in whatever order suits you."))
+			.append(footer());
 	}
 
 	private static Component timeLimitPage(MinuteRushConfig config, boolean locked) {

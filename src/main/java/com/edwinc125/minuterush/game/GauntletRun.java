@@ -66,8 +66,10 @@ final class GauntletRun {
 	private final Set<UUID> skipOffered = new HashSet<>();
 	/** Votes to replace a task for everyone, by task number. */
 	private final Map<Integer, Set<UUID>> replaceVotes = new HashMap<>();
-	/** Players who have begun their current task (rejoining players begin it again only if they never did). */
-	private final Map<UUID, Integer> begun = new HashMap<>();
+	/** The tasks each player has begun (a rejoining player begins a task again only if they never did). */
+	private final Map<UUID, Set<Integer>> begun = new HashMap<>();
+	/** All tasks shown at once, done in any order; false: one at a time, in order. */
+	private final boolean anyOrder;
 	private final long limitTicks;
 	private long startTick;
 	private int warningsGiven;
@@ -86,6 +88,7 @@ final class GauntletRun {
 		this.picker = picker;
 		this.progress = new GauntletProgress(tasks.size());
 		this.limitTicks = config.gauntletMinutes() * 60L * 20L;
+		this.anyOrder = config.gauntletAnyOrder();
 	}
 
 	/**
@@ -134,11 +137,58 @@ final class GauntletRun {
 			progress.join(player, now);
 		}
 		host.broadcast(Component.literal("The Gauntlet has begun! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
-			.append(Component.literal("Finish all " + tasks.size() + " tasks first to win. You have "
-				+ config.gauntletMinutes() + " minutes.").withStyle(ChatFormatting.WHITE)));
+			.append(Component.literal("Finish all " + tasks.size() + " tasks" + (anyOrder ? ", in any order," : "")
+				+ " first to win. You have " + config.gauntletMinutes() + " minutes. ").withStyle(ChatFormatting.WHITE))
+			.append(taskListButton()));
 		for (ServerPlayer player : host.activePlayers()) {
-			beginCurrent(player, now, true);
+			if (anyOrder) {
+				beginAll(player, true);
+			} else {
+				beginCurrent(player, now, true);
+			}
 		}
+	}
+
+	/** Any order: begins every task the player hasn't begun, quietly, then lists their tasks in chat. */
+	private void beginAll(ServerPlayer player, boolean first) {
+		UUID id = player.getUUID();
+		com.edwinc125.minuterush.task.TaskMessages.quietly(() -> {
+			for (int task : progress.remaining(id)) {
+				if (!hasBegun(id, task)) {
+					tasks.get(task).task().begin(player);
+					markBegun(id, task);
+				}
+			}
+		});
+		if (first) {
+			player.sendSystemMessage(Component.literal("Your tasks, in any order:").withStyle(ChatFormatting.GOLD,
+				ChatFormatting.BOLD));
+			for (int i = 0; i < tasks.size(); i++) {
+				player.sendSystemMessage(numberedLine(i));
+			}
+			host.title(player, Component.literal("GAUNTLET").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+				Component.literal(tasks.size() + " tasks, any order").withStyle(ChatFormatting.WHITE));
+			host.sound(player, SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 1.2f);
+		}
+	}
+
+	private Component numberedLine(int task) {
+		TaskFactory.Selection selection = tasks.get(task);
+		return Component.literal((task + 1) + ". ").withStyle(ChatFormatting.GRAY)
+			.append(Component.literal(selection.task().description())
+				.withStyle(MinuteRushGame.taskColor(selection.difficulty())));
+	}
+
+	private static Component taskListButton() {
+		return button("[Task list]", "/minute-rush tasks", "Open the full list, with what you have done");
+	}
+
+	private boolean hasBegun(UUID player, int task) {
+		return begun.getOrDefault(player, Set.of()).contains(task);
+	}
+
+	private void markBegun(UUID player, int task) {
+		begun.computeIfAbsent(player, ignored -> new HashSet<>()).add(task);
 	}
 
 	// ------------------------------------------------------------------ ticking
@@ -148,21 +198,30 @@ final class GauntletRun {
 		List<UUID> finishers = new ArrayList<>();
 		for (ServerPlayer player : host.activePlayers()) {
 			UUID id = player.getUUID();
-			int current = progress.current(id);
-			if (current < 0) {
+			if (progress.finished(id)) {
 				continue;
 			}
-			if (begun.getOrDefault(id, -1) != current) {
-				beginCurrent(player, now, false);
-			}
-			if (tasks.get(current).task().isComplete(player)) {
-				completeCurrent(player, now);
-				if (progress.finished(id)) {
-					finishers.add(id);
+			if (anyOrder) {
+				beginAll(player, false);
+				for (int task : progress.remaining(id)) {
+					if (tasks.get(task).task().isComplete(player)) {
+						complete(player, task, now);
+					}
 				}
-				continue;
+			} else {
+				int current = progress.current(id);
+				if (!hasBegun(id, current)) {
+					beginCurrent(player, now, false);
+				}
+				if (tasks.get(current).task().isComplete(player)) {
+					complete(player, current, now);
+				} else {
+					offerSkip(player, now);
+				}
 			}
-			offerSkip(player, now);
+			if (progress.finished(id)) {
+				finishers.add(id);
+			}
 		}
 		if (!finishers.isEmpty()) {
 			return new Result(finishers, false);
@@ -182,9 +241,9 @@ final class GauntletRun {
 		return limitTicks - (now - startTick);
 	}
 
-	private void completeCurrent(ServerPlayer player, long now) {
+	private void complete(ServerPlayer player, int task, long now) {
 		UUID id = player.getUUID();
-		progress.completeCurrent(id, now);
+		progress.complete(id, task, now);
 		skipOffered.remove(id);
 		int done = progress.done(id);
 		host.broadcast(Component.literal(host.name(id) + " has finished task " + done + "/" + tasks.size() + "!")
@@ -198,7 +257,13 @@ final class GauntletRun {
 		if (!warmUpOver && done >= GauntletRules.EASY_START_TASKS) {
 			endWarmUp();
 		}
-		if (!progress.finished(id)) {
+		if (anyOrder) {
+			if (!progress.finished(id)) {
+				host.title(player, Component.literal("Task done!").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+					Component.literal(done + "/" + tasks.size() + " - " + tasks.get(task).task().description())
+						.withStyle(ChatFormatting.WHITE));
+			}
+		} else if (!progress.finished(id)) {
 			beginCurrent(player, now, false);
 		}
 		updatePresentation(now);
@@ -226,7 +291,7 @@ final class GauntletRun {
 		}
 		TaskFactory.Selection selection = tasks.get(current);
 		selection.task().begin(player);
-		begun.put(id, current);
+		markBegun(id, current);
 		int position = progress.position(id);
 		player.sendSystemMessage(taskLine(position, selection));
 		Component title = Component.literal(first ? "GAUNTLET" : "Task " + position + "/" + tasks.size())
@@ -283,14 +348,33 @@ final class GauntletRun {
 
 	// ------------------------------------------------------------------ player actions
 
-	MinuteRushTask currentTask(UUID player) {
-		int current = progress.current(player);
-		return current < 0 || begun.getOrDefault(player, -1) != current ? null : tasks.get(current).task();
+	/** The tasks the player is working on: their current one (in order), or every one left (any order). */
+	List<MinuteRushTask> activeTasks(UUID player) {
+		List<MinuteRushTask> active = new ArrayList<>();
+		for (int task : activeIndices(player)) {
+			if (hasBegun(player, task)) {
+				active.add(tasks.get(task).task());
+			}
+		}
+		return active;
 	}
 
-	String currentTaskId(UUID player) {
+	private List<Integer> activeIndices(UUID player) {
+		if (anyOrder) {
+			return progress.remaining(player);
+		}
 		int current = progress.current(player);
-		return current < 0 ? null : tasks.get(current).id();
+		return current < 0 ? List.of() : List.of(current);
+	}
+
+	/** Lenient keep-inventory: the death fits one of the tasks the player is working on. */
+	boolean protectsDeath(UUID player, List<String> causes) {
+		for (int task : activeIndices(player)) {
+			if (com.edwinc125.minuterush.task.DeathRelevance.protects(tasks.get(task).id(), causes)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	boolean hasFinished(UUID player) {
@@ -302,6 +386,10 @@ final class GauntletRun {
 		UUID id = player.getUUID();
 		if (progress.current(id) < 0) {
 			return "You have finished every task.";
+		}
+		if (anyOrder) {
+			return "In any order there's nothing to skip: just pick another task. To swap one out for everyone, use"
+				+ " /voteskip <number>.";
 		}
 		long wait = GauntletRules.SKIP_AFTER_TICKS - progress.ticksOnCurrent(id, now);
 		if (wait > 0) {
@@ -322,11 +410,25 @@ final class GauntletRun {
 	 * A vote to replace the voter's current task with a new one, for everyone who hasn't done it. It passes with the
 	 * same majority as a Minute Rush skip vote, counting online players who haven't done the task.
 	 */
-	String voteReplace(ServerPlayer player, long now) {
+	String voteReplace(ServerPlayer player, Integer number, long now) {
 		UUID id = player.getUUID();
-		int current = progress.current(id);
-		if (current < 0) {
+		if (progress.finished(id)) {
 			return "You have finished every task.";
+		}
+		int current;
+		if (anyOrder) {
+			if (number == null) {
+				return "Which task? Use /voteskip <number>, e.g. /voteskip 3 (see /minute-rush tasks).";
+			}
+			current = number - 1;
+			if (current < 0 || current >= tasks.size()) {
+				return "There is no task " + number + ". The list has " + tasks.size() + " tasks.";
+			}
+			if (progress.hasDone(id, current)) {
+				return "You have already done task " + number + ".";
+			}
+		} else {
+			current = progress.current(id);
 		}
 		int cooldown = SkipVote.cooldownSecondsLeft((int) Math.min(Integer.MAX_VALUE, progress.ticksOnCurrent(id, now)));
 		if (cooldown > 0) {
@@ -363,10 +465,18 @@ final class GauntletRun {
 		replaceVotes.remove(index);
 		host.broadcast(Component.literal(reason + ": \"" + old + "\" is replaced with \""
 			+ replacement.task().description() + "\" for everyone who hasn't done it.").withStyle(ChatFormatting.YELLOW));
+		for (Set<Integer> started : begun.values()) {
+			started.remove(index);
+		}
 		for (ServerPlayer player : host.activePlayers()) {
-			if (progress.current(player.getUUID()) == index) {
-				progress.restartCurrent(player.getUUID(), now);
-				skipOffered.remove(player.getUUID());
+			UUID id = player.getUUID();
+			if (anyOrder) {
+				if (!progress.hasDone(id, index)) {
+					beginAll(player, false);
+				}
+			} else if (progress.current(id) == index) {
+				progress.restartCurrent(id, now);
+				skipOffered.remove(id);
 				beginCurrent(player, now, false);
 			}
 		}
@@ -383,8 +493,12 @@ final class GauntletRun {
 		sidebar.forget(player.getUUID());
 		progress.join(player.getUUID(), now);
 		int current = progress.current(player.getUUID());
-		if (current >= 0) {
-			if (begun.getOrDefault(player.getUUID(), -1) == current) {
+		if (anyOrder) {
+			beginAll(player, false);
+			player.sendSystemMessage(Component.literal("You have done " + progress.done(player.getUUID()) + "/"
+				+ tasks.size() + " tasks. ").withStyle(ChatFormatting.GOLD).append(taskListButton()));
+		} else if (current >= 0) {
+			if (hasBegun(player.getUUID(), current)) {
 				player.sendSystemMessage(taskLine(progress.position(player.getUUID()), tasks.get(current)));
 			} else {
 				beginCurrent(player, now, false);
@@ -434,6 +548,9 @@ final class GauntletRun {
 	}
 
 	private List<Component> playerLines(UUID player, List<Component> standings) {
+		if (anyOrder) {
+			return checklistLines(player);
+		}
 		List<Component> lines = new ArrayList<>();
 		int current = progress.current(player);
 		if (current < 0) {
@@ -459,6 +576,54 @@ final class GauntletRun {
 			lines.addAll(standings);
 		}
 		return lines;
+	}
+
+	/**
+	 * Any order: a header with your count and the leader's, then every task with a green tick (done) or red cross.
+	 * When the list doesn't fit, done tasks fold into one line.
+	 */
+	private List<Component> checklistLines(UUID player) {
+		List<Component> lines = new ArrayList<>();
+		List<UUID> leaders = progress.leaders();
+		MutableComponent header = Component.literal(progress.done(player) + "/" + tasks.size() + " done")
+			.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
+		if (!leaders.isEmpty() && !leaders.contains(player)) {
+			header.append(Component.literal("  " + host.name(leaders.get(0)) + " " + progress.done(leaders.get(0)) + "/"
+				+ tasks.size()).withStyle(style -> style.withBold(false).withColor(ChatFormatting.GOLD)));
+		} else if (!leaders.isEmpty()) {
+			header.append(Component.literal("  Leading!").withStyle(style -> style.withBold(false)
+				.withColor(ChatFormatting.GOLD)));
+		}
+		lines.add(header);
+		boolean fold = tasks.size() + 1 > GauntletRules.MAX_SIDEBAR_LINES && progress.done(player) > 0;
+		if (fold) {
+			lines.add(Component.literal("✔ " + progress.done(player) + " done").withStyle(ChatFormatting.GREEN));
+		}
+		List<String> labels = shortLabels();
+		for (int i = 0; i < tasks.size(); i++) {
+			boolean done = progress.hasDone(player, i);
+			if (done && fold) {
+				continue;
+			}
+			lines.add(Component.literal(done ? "✔ " : "✘ ").withStyle(done ? ChatFormatting.GREEN : ChatFormatting.RED)
+				.append(Component.literal(labels.get(i)).withStyle(done ? ChatFormatting.DARK_GRAY
+					: MinuteRushGame.taskColor(tasks.get(i).difficulty()))));
+		}
+		return lines;
+	}
+
+	/** Short forms for the sidebar; trivia questions are numbered ("Trivia question 2"). */
+	List<String> shortLabels() {
+		List<String> labels = new ArrayList<>();
+		int trivia = 0;
+		for (TaskFactory.Selection selection : tasks) {
+			String label = com.edwinc125.minuterush.task.ShortText.of(selection.task().description());
+			if (label.equals(com.edwinc125.minuterush.task.ShortText.TRIVIA)) {
+				label += " " + ++trivia;
+			}
+			labels.add(label);
+		}
+		return labels;
 	}
 
 	/** "1. Alex 4/10" for each player, best first; finished players show their time. */
@@ -496,6 +661,12 @@ final class GauntletRun {
 				.append(Component.literal(Standings.ordinal(progress.place(player.getUUID())) + " place")
 					.withStyle(ChatFormatting.WHITE)).append(separator).append(clock));
 			bar.setColor(BossEvent.BossBarColor.PURPLE);
+		} else if (anyOrder) {
+			bar.setName(Component.literal("Gauntlet: ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+				.append(Component.literal(progress.done(player.getUUID()) + "/" + tasks.size() + " done")
+					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+				.append(separator).append(clock));
+			bar.setColor(BossEvent.BossBarColor.BLUE);
 		} else {
 			TaskFactory.Selection selection = tasks.get(current);
 			bar.setName(Component.literal("Task " + progress.position(player.getUUID()) + "/" + tasks.size() + ": ")
@@ -566,6 +737,50 @@ final class GauntletRun {
 		for (ServerPlayer player : online) {
 			sidebar.hide(player);
 		}
+	}
+
+	/**
+	 * The task list book: every task in full, with a green tick (done) or red cross, the one you're on marked (in
+	 * order), and a button to vote to replace each task you haven't done.
+	 */
+	List<Component> bookPages(UUID player) {
+		List<Component> pages = new ArrayList<>();
+		MutableComponent page = null;
+		int onPage = 0;
+		int current = progress.current(player);
+		for (int i = 0; i < tasks.size(); i++) {
+			if (page == null || onPage == 4) {
+				page = Component.empty().append(Component.literal("Gauntlet tasks " + progress.done(player) + "/"
+					+ tasks.size() + "\n\n").withStyle(ChatFormatting.BOLD));
+				pages.add(page);
+				onPage = 0;
+			}
+			boolean done = progress.hasDone(player, i);
+			TaskFactory.Selection selection = tasks.get(i);
+			String mark = done ? "✔ " : !anyOrder && i == current ? "▶ " : "✘ ";
+			ChatFormatting markColor = done ? ChatFormatting.DARK_GREEN : !anyOrder && i == current
+				? ChatFormatting.GOLD : ChatFormatting.DARK_RED;
+			page.append(Component.literal(mark).withStyle(markColor))
+				.append(Component.literal((i + 1) + ". " + selection.task().description())
+					.withStyle(style -> style.withColor(done ? ChatFormatting.DARK_GRAY : ChatFormatting.BLACK)
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal(capitalize(selection.difficulty().name()))
+							.withStyle(MinuteRushGame.taskColor(selection.difficulty()))))));
+			if (!done && (anyOrder || i == current)) {
+				int number = i + 1;
+				page.append(Component.literal(" [replace]").withStyle(style -> style
+					.withColor(ChatFormatting.DARK_BLUE)
+					.withClickEvent(new ClickEvent.RunCommand(anyOrder ? "/voteskip " + number : "/voteskip"))
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal(
+						"Vote to swap this task for a new one, for everyone who hasn't done it")))));
+			}
+			page.append(Component.literal("\n\n"));
+			onPage++;
+		}
+		return pages;
+	}
+
+	private static String capitalize(String name) {
+		return name.charAt(0) + name.substring(1).toLowerCase(java.util.Locale.ROOT);
 	}
 
 	/** Time from the start to the player's last completed task. */

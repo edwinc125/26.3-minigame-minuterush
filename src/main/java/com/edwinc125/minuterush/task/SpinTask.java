@@ -30,7 +30,7 @@ public final class SpinTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		spins.put(player.getUUID(), new Spin(player.getYRot()));
-		player.sendSystemMessage(Component.literal(description()).withStyle(ChatFormatting.BLUE));
+		TaskMessages.send(player, Component.literal(description()).withStyle(ChatFormatting.BLUE));
 	}
 
 	@Override

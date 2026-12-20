@@ -50,7 +50,7 @@ public final class InteractionTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		progress.put(player.getUUID(), 0);
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
 	}
 
 	public void record(ServerPlayer player, String targetId) {

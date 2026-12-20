@@ -23,7 +23,7 @@ public final class CollectItemTask implements MinuteRushTask {
 
 	@Override
 	public void begin(ServerPlayer player) {
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.GOLD));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.GOLD));
 		baselines.put(player.getUUID(), player.getInventory().countItem(item));
 		pickupBaselines.put(player.getUUID(), player.getStats().getValue(Stats.ITEM_PICKED_UP, item));
 	}

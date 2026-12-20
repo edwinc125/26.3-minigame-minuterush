@@ -93,6 +93,24 @@ public final class GauntletProgress {
 		return true;
 	}
 
+	/** The tasks the player still has to do, in list order (any order) or in the order they come (in order). */
+	public List<Integer> remaining(UUID player) {
+		Run run = runs.get(player);
+		return run == null ? List.of() : List.copyOf(run.queue);
+	}
+
+	/** Completes any one of the player's remaining tasks (any order). Returns false if it wasn't remaining. */
+	public boolean complete(UUID player, int task, long now) {
+		Run run = runs.get(player);
+		if (run == null || !run.queue.remove(task)) {
+			return false;
+		}
+		run.done.add(task);
+		run.lastCompletionTick = now;
+		run.currentSinceTick = now;
+		return true;
+	}
+
 	/** Moves the current task to the end of the player's list. Refused when it is the only task left. */
 	public boolean skip(UUID player, long now) {
 		Run run = runs.get(player);

@@ -244,6 +244,18 @@ public final class MinuteRushGame {
 		config = config.withGauntletMinutes(minutes);
 	}
 
+	public void setGauntletAnyOrder(boolean anyOrder) {
+		config = config.withGauntletAnyOrder(anyOrder);
+	}
+
+	/** The task list book's pages for this player, or null when no Gauntlet is running. */
+	public List<Component> taskListPages(ServerPlayer player) {
+		if (run == null || !isParticipant(player)) {
+			return null;
+		}
+		return run.bookPages(player.getUUID());
+	}
+
 	private boolean isGauntlet() {
 		return config.mode() == com.edwinc125.minuterush.config.GameMode.GAUNTLET;
 	}
@@ -645,11 +657,16 @@ public final class MinuteRushGame {
 	}
 
 	public String voteSkip(ServerPlayer player) {
+		return voteSkip(player, null);
+	}
+
+	/** @param task in a Gauntlet in any order, the number of the task to vote to replace; otherwise null */
+	public String voteSkip(ServerPlayer player, Integer task) {
 		if (state == MatchState.RUN_ACTIVE && run != null) {
 			if (!isParticipant(player)) {
 				return "Only players in the current match can vote.";
 			}
-			return run.voteReplace(player, matchTicks);
+			return run.voteReplace(player, task, matchTicks);
 		}
 		if (state != MatchState.ROUND_ACTIVE) {
 			return "There is no active task to vote on.";
@@ -732,9 +749,12 @@ public final class MinuteRushGame {
 				&& isParticipant(player)) {
 			chatTask.accept(player, message);
 		}
-		if (state == MatchState.RUN_ACTIVE && run != null && isParticipant(player)
-				&& run.currentTask(player.getUUID()) instanceof ChatTask chatTask) {
-			chatTask.accept(player, message);
+		if (state == MatchState.RUN_ACTIVE && run != null && isParticipant(player)) {
+			for (MinuteRushTask active : run.activeTasks(player.getUUID())) {
+				if (active instanceof ChatTask chatTask) {
+					chatTask.accept(player, message);
+				}
+			}
 		}
 	}
 
@@ -1199,9 +1219,12 @@ public final class MinuteRushGame {
 		if (state == MatchState.ROUND_ACTIVE && task instanceof com.edwinc125.minuterush.task.InteractionTask interaction) {
 			tasks.add(interaction);
 		}
-		if (state == MatchState.RUN_ACTIVE && run != null
-				&& run.currentTask(player.getUUID()) instanceof com.edwinc125.minuterush.task.InteractionTask interaction) {
-			tasks.add(interaction);
+		if (state == MatchState.RUN_ACTIVE && run != null) {
+			for (MinuteRushTask active : run.activeTasks(player.getUUID())) {
+				if (active instanceof com.edwinc125.minuterush.task.InteractionTask interaction) {
+					tasks.add(interaction);
+				}
+			}
 		}
 		if (isCategoryTest(player) && testTask instanceof com.edwinc125.minuterush.task.InteractionTask interaction
 				&& !tasks.contains(interaction)) {
@@ -1591,7 +1614,7 @@ public final class MinuteRushGame {
 			return false;
 		}
 		if (state == MatchState.RUN_ACTIVE && run != null && !isCategoryTest(player)) {
-			return com.edwinc125.minuterush.task.DeathRelevance.protects(run.currentTaskId(player.getUUID()), causes);
+			return run.protectsDeath(player.getUUID(), causes);
 		}
 		return arena.keepInventoryActive()
 			&& com.edwinc125.minuterush.task.DeathRelevance.protects(protectedTaskId, causes);
