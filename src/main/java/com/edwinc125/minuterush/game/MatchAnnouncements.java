@@ -19,6 +19,16 @@ final class MatchAnnouncements {
 
 	/** The match settings in the order the settings book lists them, after an opening "Match settings" card. */
 	static List<Setting> settings(MinuteRushConfig config) {
+		if (config.mode() == com.edwinc125.minuterush.config.GameMode.GAUNTLET) {
+			return List.of(
+				setting("Gauntlet", Component.literal("Match settings").withStyle(ChatFormatting.WHITE)),
+				setting("Difficulty", difficultyValue(config.effectiveDifficulty())),
+				setting("PvP", onOff(config.pvp())),
+				setting("Tasks", Component.literal(String.valueOf(config.gauntletTasks()))
+					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)),
+				setting("Time limit", Component.literal(config.gauntletMinutes() + " minutes")
+					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)));
+		}
 		return List.of(
 			setting("Minute Rush", Component.literal("Match settings").withStyle(ChatFormatting.WHITE)),
 			setting("Difficulty", difficultyValue(config.difficulty())),

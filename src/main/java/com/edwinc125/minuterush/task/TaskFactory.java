@@ -41,11 +41,18 @@ public final class TaskFactory {
 
 	public static Selection next(ServerLevel level, Random random, Set<String> recent, Set<String> completed,
 			boolean allowPlayerInteraction, java.util.function.Predicate<String> possible, DifficultyMix mix) {
+		return nextMatching(level, random, recent, completed, allowPlayerInteraction,
+			selection -> possible.test(selection.id()), mix);
+	}
+
+	/** As {@link #next}, with a test that can also look at a task's difficulty (used to fill Gauntlet lists). */
+	public static Selection nextMatching(ServerLevel level, Random random, Set<String> recent, Set<String> completed,
+			boolean allowPlayerInteraction, java.util.function.Predicate<Selection> possible, DifficultyMix mix) {
 		List<Selection> candidates = all(level, random);
 		if (!allowPlayerInteraction) {
 			candidates.removeIf(selection -> isPlayerTask(selection.id()));
 		}
-		candidates.removeIf(selection -> !possible.test(selection.id()));
+		candidates.removeIf(selection -> !possible.test(selection));
 		List<Selection> available = TaskSelection.eligible(candidates, Selection::id, completed, recent);
 		if (mix == null) {
 			return TaskSelection.chooseWeighted(random, available);

@@ -57,7 +57,8 @@ class ConfigBookTest {
 		String text = text(pages);
 		assertTrue(text.contains("● 7 (custom)"), text);
 		assertTrue(text.contains("● 75s (custom)"), text);
-		assertEquals(List.of("/minute-rush config score 20 book", "/minute-rush config duration 20 book"),
+		assertEquals(List.of("/minute-rush config score 20 book", "/minute-rush config duration 20 book",
+			"/minute-rush config tasks 20 book", "/minute-rush config time-limit 20 book"),
 			dialogCommands(pages, "20"));
 	}
 

@@ -81,6 +81,9 @@ public final class MinuteRushMod implements ModInitializer {
 				game.playerLeft(handler.getPlayer());
 			}
 		});
+		// In Gauntlet, answers to chat tasks stay out of chat so they don't give the answer away (they still count).
+		ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, player, params) ->
+			game == null || !game.hideChatAnswer(player, message.signedContent()));
 		ServerMessageEvents.CHAT_MESSAGE.register((message, player, params) -> {
 			if (game != null) {
 				game.chatMessage(player, message.signedContent());

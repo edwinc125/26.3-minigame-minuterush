@@ -28,4 +28,32 @@ class MinuteRushConfigTest {
 				.withPvp(false).withComeback(false).withDoublePoints(false)
 				.withTargetScore(8).withRoundDurationSeconds(45).matchStartSummary());
 	}
+
+	@Test
+	void gauntletDefaultsAndProgressivePlaysAsMedium() {
+		assertEquals(GameMode.MINUTE_RUSH, MinuteRushConfig.DEFAULT.mode());
+		MinuteRushConfig gauntlet = MinuteRushConfig.DEFAULT.withMode(GameMode.GAUNTLET);
+		assertEquals(10, gauntlet.gauntletTasks());
+		assertEquals(30, gauntlet.gauntletMinutes());
+		assertEquals(com.edwinc125.minuterush.task.MatchDifficulty.MEDIUM, gauntlet.effectiveDifficulty());
+		assertEquals(com.edwinc125.minuterush.task.MatchDifficulty.PROGRESSIVE,
+			MinuteRushConfig.DEFAULT.effectiveDifficulty());
+		assertEquals("Match settings: Gauntlet, 12 tasks, time limit 20 minutes, difficulty medium (progressive isn't"
+			+ " available in Gauntlet), PvP on.", gauntlet.withGauntletTasks(12).withGauntletMinutes(20)
+			.matchStartSummary());
+	}
+
+	@Test
+	void rejectsGauntletListsThatDontFitTheSidebar() {
+		assertThrows(IllegalArgumentException.class, () -> MinuteRushConfig.DEFAULT.withGauntletTasks(4));
+		assertThrows(IllegalArgumentException.class, () -> MinuteRushConfig.DEFAULT.withGauntletTasks(16));
+		assertThrows(IllegalArgumentException.class, () -> MinuteRushConfig.DEFAULT.withGauntletMinutes(0));
+	}
+
+	@Test
+	void parsesModes() {
+		assertEquals(GameMode.GAUNTLET, GameMode.parse("Gauntlet"));
+		assertEquals(GameMode.MINUTE_RUSH, GameMode.parse("minute-rush"));
+		assertEquals(null, GameMode.parse("zen"));
+	}
 }

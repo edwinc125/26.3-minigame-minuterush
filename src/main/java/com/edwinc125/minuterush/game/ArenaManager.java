@@ -461,6 +461,21 @@ public final class ArenaManager {
 		return true;
 	}
 
+	/**
+	 * Whether a task can go in a Gauntlet list. Unlike {@link #taskPossibleNow}, the time of day and what players are
+	 * standing on now don't matter: the list is played over many minutes (see {@link GauntletRules}). Biome tasks are
+	 * judged by how far players can travel in {@code secondsPerTask}.
+	 */
+	public boolean taskPossibleForRun(String taskId, java.util.Collection<ServerPlayer> players, int secondsPerTask) {
+		com.edwinc125.minuterush.task.BiomeCatalog.Entry biome = com.edwinc125.minuterush.task.BiomeCatalog.entry(taskId);
+		if (biome == null) {
+			return true;
+		}
+		ServerLevel level = matchLevel();
+		List<ServerPlayer> here = players.stream().filter(player -> player.level() == level).toList();
+		return biomeReachable(biome, com.edwinc125.minuterush.task.BiomeCatalog.reach(taskId), here, secondsPerTask);
+	}
+
 	private boolean biomeReachable(com.edwinc125.minuterush.task.BiomeCatalog.Entry biome,
 			com.edwinc125.minuterush.task.BiomeCatalog.Reach reach, List<ServerPlayer> players, int roundSeconds) {
 		ArenaSurvey<Holder<Biome>> current = survey;
