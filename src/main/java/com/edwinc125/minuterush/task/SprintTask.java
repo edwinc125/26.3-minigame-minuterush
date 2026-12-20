@@ -22,7 +22,7 @@ public final class SprintTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		ticks.put(player.getUUID(), 0);
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.YELLOW));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.YELLOW));
 	}
 
 	@Override

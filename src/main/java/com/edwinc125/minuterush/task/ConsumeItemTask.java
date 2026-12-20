@@ -39,7 +39,7 @@ public final class ConsumeItemTask implements MinuteRushTask {
 	public void begin(ServerPlayer player) {
 		baselines.put(player.getUUID(), player.getStats().getValue(Stats.ITEM_USED,
 			anyPotion ? net.minecraft.world.item.Items.POTION : item));
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.GOLD));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.GOLD));
 	}
 
 	@Override

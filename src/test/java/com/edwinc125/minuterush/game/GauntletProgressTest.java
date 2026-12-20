@@ -95,4 +95,17 @@ class GauntletProgressTest {
 		progress.join(a, 500);
 		assertEquals(1, progress.done(a));
 	}
+
+	@Test
+	void anyOrderCompletesAnyRemainingTask() {
+		GauntletProgress progress = new GauntletProgress(3);
+		progress.join(a, 0);
+		assertTrue(progress.complete(a, 2, 10));
+		assertEquals(List.of(0, 1), progress.remaining(a));
+		assertFalse(progress.complete(a, 2, 20), "already done");
+		assertTrue(progress.complete(a, 0, 30));
+		assertTrue(progress.complete(a, 1, 40));
+		assertTrue(progress.finished(a));
+		assertEquals(40, progress.lastCompletionTick(a));
+	}
 }

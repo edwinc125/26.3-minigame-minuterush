@@ -17,6 +17,8 @@ Anyone can use:
 - `/minute-rush config mode <minute-rush|gauntlet>` - set the game mode
 - `/minute-rush config tasks <5-15>` - set how many tasks a Gauntlet has
 - `/minute-rush config time-limit <minutes>` - set the Gauntlet time limit (up to 120)
+- `/minute-rush config layout <in-order|any-order>` - Gauntlet tasks one at a time, or all at once in any order
+- `/minute-rush tasks` - during a Gauntlet, open your task list as a book (ticks for done tasks, crosses for the rest)
 - `/minute-rush config score <value>` - set the points needed to win
 - `/minute-rush config duration <seconds>` - set the time per round
 - `/minute-rush config difficulty <easy|medium|hard|progressive>` - set the match difficulty
@@ -25,7 +27,7 @@ Anyone can use:
 - `/minute-rush config double-points <on|off>` - turn double point rounds on or off (see below)
 - `/minute-rush status` - inspect match state
 - `/minute-rush reset` - vote to reset the match; all connected match participants must agree. Operators reset immediately
-- `/voteskip` - vote to skip the current round (in Gauntlet: vote to replace your current task for everyone)
+- `/voteskip [task]` - vote to skip the current round (in Gauntlet: vote to replace your current task for everyone, or task number `task` in any order)
 - `/skiptask` - in Gauntlet, move your current task to the end of your list (after 2 minutes on it)
 
 Settings changes are announced to everyone. Settings are locked for everyone, operators included, while a match is running; the book still opens to show them. Clicking a setting in the book plays a ding (a low note if the change was refused).
@@ -93,11 +95,12 @@ The match difficulty also sets the Minecraft difficulty: `easy` plays on Easy, `
 
 ## Gauntlet
 
-Set the mode with the heading of the settings book or `/minute-rush config mode gauntlet`. The settings book then shows the Gauntlet settings: difficulty, PvP, the number of tasks (default 10, 5 to 15) and the time limit (default 30 minutes). Points to win, time per round, comeback help and double point rounds only apply to Minute Rush.
+Set the mode with the heading of the settings book or `/minute-rush config mode gauntlet`. The settings book then shows the Gauntlet settings: difficulty, PvP, the number of tasks (default 10, 5 to 15), the time limit (default 30 minutes) and the layout (in order, the default, or any order). Points to win, time per round, comeback help and double point rounds only apply to Minute Rush.
 
 - **The list.** When the countdown ends, the game picks one list for everyone. The first 2 tasks are Simple or Easy; the rest follow the match difficulty's mix (Easy, Medium or Hard; progressive plays as Medium). No task appears twice. Tasks that need another player are left out. Tasks that need a certain moment (hostile mobs at night, sleeping, setting a spawn point, eggs) only appear in the second half of the list, and only when Easy or Medium. Biome tasks are judged by how far players can travel in the time per task (the time limit divided by the number of tasks, at least a minute). Times of day and what players stand on at the start don't matter.
 - **Playing.** Each player gets their current task as a title and in chat. When they finish it, everyone sees "Alex has finished task 3/10!" and the next task is shown. Mobs stay on Easy until the first player finishes 2 tasks, then use the match difficulty. The border grows as in Minute Rush, to at most 1,500 by 1,500.
 - **Screen.** Each player has their own bossbar (their task, coloured by difficulty, and the time left) and their own sidebar: `Task 4/10:`, the task (wrapped over up to 3 lines), a blank line, then `Standings:` sorted live, e.g. `1. Alex 4/10`. Spectators see the standings. The action bar shows the leader, your tasks done and your place.
+- **Any order.** With the any-order layout, every task is shown at once and can be done in any order; a task counts as soon as you complete it, and one action can complete several. Your sidebar is a checklist: a header with your count and the leader's (`6/10 done  Alex 8/10`), then each task with a green ✔ (done) or red ✘. Long descriptions are shortened for the sidebar ("Be killed by an enderman" fits as it is; "Face north and hold it for 5 seconds" becomes "Face north for 5 seconds"); trivia questions show as "Trivia question 1" and so on. If 15 tasks don't fit, done tasks fold into one line. Right clicking the **Task List** in your last hotbar slot, `/minute-rush tasks` or [Task list] in chat opens the full list as a book, with a [replace] button on each task you haven't done. The Task List can't be dropped, stored usefully or crafted with: a dropped copy disappears and you get it back. There is no `/skiptask` in any order: just pick another task. Deaths keep your items when they fit any task you haven't done yet.
 - **Stuck?** After 2 minutes on a task, `/skiptask` (or the [Skip task] button in chat) moves it to the end of your list; you still have to do it. `/voteskip` votes to replace your current task with a new one for everyone who hasn't done it (players who have keep the credit); it passes with the same majority as a Minute Rush skip vote, among online players who haven't done it. An operator's `/minute-rush skip` replaces their own current task straight away.
 - **Chat answers.** Players reach quickfire, trivia and maths questions at different times, so a chat message that answers any chat task in the list is kept out of chat. It still counts for the sender, who sees it marked as hidden.
 - **Deaths.** Lenient keep-inventory, as in Minute Rush: a death while trying to do your current task (by its cause or a similar one) keeps your items and XP. Other deaths drop them as usual.

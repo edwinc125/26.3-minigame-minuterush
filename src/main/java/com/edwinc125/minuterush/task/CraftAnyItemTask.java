@@ -28,7 +28,7 @@ public final class CraftAnyItemTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		begin(player.getUUID(), item -> player.getStats().getValue(Stats.ITEM_CRAFTED, item));
-		player.sendSystemMessage(Component.literal(description).withStyle(net.minecraft.ChatFormatting.YELLOW));
+		TaskMessages.send(player, Component.literal(description).withStyle(net.minecraft.ChatFormatting.YELLOW));
 	}
 
 	@Override

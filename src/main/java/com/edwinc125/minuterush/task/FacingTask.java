@@ -49,7 +49,7 @@ public final class FacingTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		held.put(player.getUUID(), 0);
-		player.sendSystemMessage(Component.literal(description() + " (F3 shows which way you face)")
+		TaskMessages.send(player, Component.literal(description() + " (F3 shows which way you face)")
 			.withStyle(ChatFormatting.BLUE));
 	}
 

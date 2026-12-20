@@ -21,7 +21,7 @@ public final class DigBlockTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		baselines.put(player.getUUID(), player.getStats().getValue(Stats.BLOCK_MINED, block));
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.AQUA));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.AQUA));
 	}
 
 	@Override

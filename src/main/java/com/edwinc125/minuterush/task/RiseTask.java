@@ -23,7 +23,7 @@ public final class RiseTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		starts.put(player.getUUID(), player.getY());
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.BLUE));
 	}
 
 	@Override

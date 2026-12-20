@@ -292,7 +292,8 @@ public final class MinuteRushMod implements ModInitializer {
 		});
 		UseItemCallback.EVENT.register((player, world, hand) -> {
 			if (!world.isClientSide() && player instanceof ServerPlayer serverPlayer) {
-				if (game != null && game.handleLobbyItemUse(serverPlayer, hand)) {
+				if (game != null && (game.handleLobbyItemUse(serverPlayer, hand)
+						|| game.handleTaskListUse(serverPlayer, hand))) {
 					return InteractionResult.SUCCESS;
 				}
 				ItemStack heldBefore = serverPlayer.getItemInHand(hand).copy();

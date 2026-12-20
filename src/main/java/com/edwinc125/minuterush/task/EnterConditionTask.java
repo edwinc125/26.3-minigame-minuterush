@@ -31,7 +31,7 @@ public abstract class EnterConditionTask implements MinuteRushTask {
 	@Override
 	public void begin(ServerPlayer player) {
 		progress.put(player.getUUID(), new Progress(inside(player)));
-		player.sendSystemMessage(Component.literal(prompt).withStyle(ChatFormatting.AQUA));
+		TaskMessages.send(player, Component.literal(prompt).withStyle(ChatFormatting.AQUA));
 	}
 
 	@Override

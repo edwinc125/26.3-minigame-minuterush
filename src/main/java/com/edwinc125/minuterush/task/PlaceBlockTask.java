@@ -20,7 +20,7 @@ public final class PlaceBlockTask implements MinuteRushTask {
 
 	@Override
 	public void begin(ServerPlayer player) {
-		player.sendSystemMessage(Component.literal(description()).withStyle(net.minecraft.ChatFormatting.AQUA));
+		TaskMessages.send(player, Component.literal(description()).withStyle(net.minecraft.ChatFormatting.AQUA));
 		baselines.put(player.getUUID(), player.getStats().getValue(Stats.ITEM_USED, block.asItem()));
 	}
 

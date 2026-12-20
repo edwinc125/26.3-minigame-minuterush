@@ -95,6 +95,11 @@ public final class MinuteRushCommands {
 							return change(context.getSource(), gameSupplier, book, "Gauntlet tasks",
 								String.valueOf(count), game -> game.setGauntletTasks(count));
 						})))
+				.then(Commands.literal("layout")
+					.then(withBook(Commands.literal("in-order"), (context, book) -> change(context.getSource(),
+						gameSupplier, book, "the Gauntlet layout", "in order", game -> game.setGauntletAnyOrder(false))))
+					.then(withBook(Commands.literal("any-order"), (context, book) -> change(context.getSource(),
+						gameSupplier, book, "the Gauntlet layout", "any order", game -> game.setGauntletAnyOrder(true)))))
 				.then(Commands.literal("time-limit")
 					.then(withBook(Commands.argument("minutes", IntegerArgumentType.integer(1)),
 						(context, book) -> {
@@ -121,10 +126,15 @@ public final class MinuteRushCommands {
 						gameSupplier, book, "double point rounds", "on", game -> game.setDoublePoints(true))))
 					.then(withBook(Commands.literal("off"), (context, book) -> change(context.getSource(),
 						gameSupplier, book, "double point rounds", "off", game -> game.setDoublePoints(false))))))
+			.then(Commands.literal("tasks")
+				.executes(context -> taskList(context.getSource(), gameSupplier)))
 			.then(Commands.literal("status")
 				.executes(context -> status(context.getSource(), gameSupplier))));
 		dispatcher.register(Commands.literal("voteskip")
-			.executes(context -> voteSkip(context.getSource(), gameSupplier)));
+			.executes(context -> voteSkip(context.getSource(), gameSupplier, null))
+			.then(Commands.argument("task", IntegerArgumentType.integer(1))
+				.executes(context -> voteSkip(context.getSource(), gameSupplier,
+					IntegerArgumentType.getInteger(context, "task")))));
 		dispatcher.register(Commands.literal("skiptask")
 			.executes(context -> skipTask(context.getSource(), gameSupplier)));
 	}
@@ -243,6 +253,21 @@ public final class MinuteRushCommands {
 		return 0;
 	}
 
+	private static int taskList(CommandSourceStack source, Supplier<MinuteRushGame> supplier) {
+		MinuteRushGame game = supplier.get();
+		if (game == null || source.getPlayer() == null) {
+			source.sendFailure(Component.literal("Run this command as a player in a world."));
+			return 0;
+		}
+		java.util.List<Component> pages = game.taskListPages(source.getPlayer());
+		if (pages == null) {
+			source.sendFailure(Component.literal("There is no Gauntlet task list to show right now."));
+			return 0;
+		}
+		ConfigBook.openPages(source.getPlayer(), "Gauntlet tasks", pages);
+		return 1;
+	}
+
 	private static int skipTask(CommandSourceStack source, Supplier<MinuteRushGame> supplier) {
 		MinuteRushGame game = supplier.get();
 		if (game == null || source.getPlayer() == null) {
@@ -254,14 +279,14 @@ public final class MinuteRushCommands {
 		return 1;
 	}
 
-	private static int voteSkip(CommandSourceStack source, Supplier<MinuteRushGame> supplier) {
+	private static int voteSkip(CommandSourceStack source, Supplier<MinuteRushGame> supplier, Integer task) {
 		MinuteRushGame game = supplier.get();
 		if (game == null || source.getPlayer() == null) {
 			source.sendFailure(Component.literal("Run this command as a player in a world."));
 			return 0;
 		}
 
-		String message = game.voteSkip(source.getPlayer());
+		String message = game.voteSkip(source.getPlayer(), task);
 		if (!message.equals(MinuteRushGame.VOTE_RECORDED)) {
 			source.sendFailure(Component.literal(message));
 			return 0;
