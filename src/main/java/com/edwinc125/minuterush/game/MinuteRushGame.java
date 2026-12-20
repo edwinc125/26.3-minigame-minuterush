@@ -110,9 +110,50 @@ public final class MinuteRushGame {
 	/** Seconds players stay in the arena after the match is won, before being sent back to the lobby. */
 	private static final int MATCH_END_DELAY_SECONDS = 5;
 	private int matchOverTicks;
+	/** How long the current match end lasts, for the return countdown: longer after a Gauntlet, with more to read. */
+	private int matchEndSeconds = MATCH_END_DELAY_SECONDS;
+	/** The Gauntlet being played, from its first task until the match returns to the lobby; null otherwise. */
+	private GauntletRun run;
+	private final GauntletRun.Host runHost = new GauntletRun.Host() {
+		@Override
+		public java.util.Collection<ServerPlayer> activePlayers() {
+			return MinuteRushGame.this.activePlayers();
+		}
+
+		@Override
+		public String name(UUID player) {
+			return playerNames.getOrDefault(player, "?");
+		}
+
+		@Override
+		public void title(ServerPlayer player, Component title, Component subtitle) {
+			player.connection.send(new ClientboundSetTitlesAnimationPacket(
+				TitleTimings.FADE_IN_TICKS, TitleTimings.STAY_TICKS, TitleTimings.FADE_OUT_TICKS));
+			player.connection.send(new ClientboundSetTitleTextPacket(title));
+			player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
+		}
+
+		@Override
+		public void sound(ServerPlayer player, net.minecraft.sounds.SoundEvent sound, float volume, float pitch) {
+			player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+				SoundSource.MASTER, player.getX(), player.getY(), player.getZ(), volume, pitch, random.nextLong()));
+		}
+
+		@Override
+		public void broadcast(Component message) {
+			server.getPlayerList().broadcastSystemMessage(message, false);
+		}
+
+		@Override
+		public void setGameDifficulty(net.minecraft.world.Difficulty difficulty) {
+			arena.setGameDifficulty(difficulty);
+		}
+	};
 	private int lobbyCountdownTicks;
 	private int lastIntermissionSecond = -1;
 	private String currentTaskId;
+	/** The task whose deaths the keep-inventory window protects (see {@link #protectDeathsFor}). */
+	private String protectedTaskId;
 	private TaskDifficulty currentTaskDifficulty;
 	private String intermissionMessage;
 	/** The progressive phase players were last told about; null until the match's first task is chosen. */
@@ -191,6 +232,22 @@ public final class MinuteRushGame {
 		config = config.withDoublePoints(doublePoints);
 	}
 
+	public void setMode(com.edwinc125.minuterush.config.GameMode mode) {
+		config = config.withMode(mode);
+	}
+
+	public void setGauntletTasks(int tasks) {
+		config = config.withGauntletTasks(tasks);
+	}
+
+	public void setGauntletMinutes(int minutes) {
+		config = config.withGauntletMinutes(minutes);
+	}
+
+	private boolean isGauntlet() {
+		return config.mode() == com.edwinc125.minuterush.config.GameMode.GAUNTLET;
+	}
+
 	public MinuteRushConfig config() {
 		return config;
 	}
@@ -234,7 +291,7 @@ public final class MinuteRushGame {
 	public boolean isMatchInProgress() {
 		return state == MatchState.ROUND_ACTIVE || state == MatchState.COUNTDOWN
 			|| state == MatchState.PREPARING_ARENA || state == MatchState.PRE_GAME_COUNTDOWN
-			|| state == MatchState.INTERMISSION;
+			|| state == MatchState.INTERMISSION || state == MatchState.RUN_ACTIVE;
 	}
 
 	/** A player who was in the match when it started reconnected: put them back in, not into spectator. */
@@ -252,12 +309,18 @@ public final class MinuteRushGame {
 			}
 		}
 		player.sendSystemMessage(Component.literal("Welcome back! You have rejoined the match."));
+		if (state == MatchState.RUN_ACTIVE && run != null) {
+			run.rejoin(player, matchTicks);
+		}
 		ScoreboardDisplay.refresh(server, this);
 	}
 
 	public void playerLeft(ServerPlayer player) {
 		if (isCategoryTest(player)) {
 			clearCategoryTest();
+		}
+		if (run != null) {
+			run.left(player);
 		}
 		List<UUID> remaining = eligibleVoters().stream().filter(id -> !id.equals(player.getUUID())).toList();
 		resetVote.remove(player.getUUID());
@@ -352,7 +415,9 @@ public final class MinuteRushGame {
 				awaitingArrival = true;
 				arrivalWaitTicks = 0;
 				arrivedTicks = 0;
-				prepareNextRound();
+				if (!isGauntlet()) {
+					prepareNextRound();
+				}
 				updateArrivalPresentation();
 			}
 			return;
@@ -377,8 +442,13 @@ public final class MinuteRushGame {
 			}
 			return;
 		}
-		if (state == MatchState.ROUND_ACTIVE || state == MatchState.INTERMISSION || state == MatchState.COUNTDOWN) {
+		if (state == MatchState.ROUND_ACTIVE || state == MatchState.INTERMISSION || state == MatchState.COUNTDOWN
+				|| state == MatchState.RUN_ACTIVE) {
 			matchTicks++;
+		}
+		if (state == MatchState.RUN_ACTIVE) {
+			tickRun();
+			return;
 		}
 		if (state == MatchState.PRE_GAME_COUNTDOWN || state == MatchState.COUNTDOWN) {
 			arena.holdFrozen();
@@ -391,8 +461,13 @@ public final class MinuteRushGame {
 			if (--countdownTicks <= 0) {
 				arena.release();
 				playSound(SoundEvents.BELL_BLOCK, 1.0f, 1.0f);
-				state = MatchState.ROUND_ACTIVE;
-				startRound();
+				if (isGauntlet()) {
+					state = MatchState.RUN_ACTIVE;
+					startRun();
+				} else {
+					state = MatchState.ROUND_ACTIVE;
+					startRound();
+				}
 			} else {
 				updatePresentation();
 			}
@@ -410,8 +485,8 @@ public final class MinuteRushGame {
 		if (state != MatchState.ROUND_ACTIVE) {
 			return;
 		}
-		if (task instanceof com.edwinc125.minuterush.task.DeathTask) {
-			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+		if (isDeathTask()) {
+			protectDeathsFor(currentTaskId);
 		}
 		ticksSinceTaskAnnounced++;
 		if (--ticksRemaining <= 0) {
@@ -494,6 +569,8 @@ public final class MinuteRushGame {
 		currentTaskId = null;
 		announcedPhase = null;
 		pendingPhaseTitle = null;
+		clearRun();
+		matchEndSeconds = MATCH_END_DELAY_SECONDS;
 		state = MatchState.PREPARING_ARENA;
 		settingTitles = MatchAnnouncements.settings(config);
 		settingTitleTicks = 0;
@@ -514,6 +591,7 @@ public final class MinuteRushGame {
 	public String reset(String message) {
 		resumeAfterEmptyMatch();
 		clearCategoryTest();
+		clearRun();
 		clearPlayerInteractionGlow();
 		arena.restoreLobbyState();
 		cleanupPending = arena.cleanupActive();
@@ -555,6 +633,9 @@ public final class MinuteRushGame {
 	}
 
 	public String skipRound() {
+		if (state == MatchState.RUN_ACTIVE) {
+			return "In Gauntlet, run this as a player to replace your current task for everyone.";
+		}
 		if (state != MatchState.ROUND_ACTIVE && state != MatchState.COUNTDOWN
 				&& state != MatchState.PRE_GAME_COUNTDOWN && state != MatchState.INTERMISSION) {
 			return "No round is active.";
@@ -564,6 +645,12 @@ public final class MinuteRushGame {
 	}
 
 	public String voteSkip(ServerPlayer player) {
+		if (state == MatchState.RUN_ACTIVE && run != null) {
+			if (!isParticipant(player)) {
+				return "Only players in the current match can vote.";
+			}
+			return run.voteReplace(player, matchTicks);
+		}
 		if (state != MatchState.ROUND_ACTIVE) {
 			return "There is no active task to vote on.";
 		}
@@ -645,6 +732,49 @@ public final class MinuteRushGame {
 				&& isParticipant(player)) {
 			chatTask.accept(player, message);
 		}
+		if (state == MatchState.RUN_ACTIVE && run != null && isParticipant(player)
+				&& run.currentTask(player.getUUID()) instanceof ChatTask chatTask) {
+			chatTask.accept(player, message);
+		}
+	}
+
+	/**
+	 * In Gauntlet, players reach the same question at different times, so a message that answers any of the list's
+	 * chat tasks is kept out of chat (and still counts for the sender). Returns true when the message was handled
+	 * here and must not be broadcast.
+	 */
+	public boolean hideChatAnswer(ServerPlayer player, String message) {
+		if (state != MatchState.RUN_ACTIVE || run == null || !run.isAnswer(player, message)) {
+			return false;
+		}
+		chatMessage(player, message);
+		player.sendSystemMessage(Component.literal("You: " + message).withStyle(ChatFormatting.GRAY)
+			.append(Component.literal(" (hidden, it's an answer)").withStyle(ChatFormatting.DARK_GRAY,
+				ChatFormatting.ITALIC)));
+		return true;
+	}
+
+	/** {@code /skiptask}: in Gauntlet, moves the player's current task to the end of their list. */
+	public String skipTask(ServerPlayer player) {
+		if (state != MatchState.RUN_ACTIVE || run == null) {
+			return "You can only skip a task during a Gauntlet.";
+		}
+		if (!isParticipant(player)) {
+			return "Only players in the current match can skip a task.";
+		}
+		return run.skip(player, matchTicks);
+	}
+
+	/** An operator's {@code /minute-rush skip} during a Gauntlet: replaces their own current task for everyone. */
+	public String replaceOwnTask(ServerPlayer player) {
+		if (state != MatchState.RUN_ACTIVE || run == null) {
+			return skipRound();
+		}
+		int index = run.currentIndex(player.getUUID());
+		if (index < 0) {
+			return "You have no task to replace.";
+		}
+		return run.replace(index, matchTicks, player.getGameProfile().name() + " replaced a task");
 	}
 
 	public String startCategoryTest(ServerPlayer player, String category) {
@@ -676,7 +806,7 @@ public final class MinuteRushGame {
 	public String status() {
 		String mode = participants.size() == 1 ? "singleplayer test" : "multiplayer";
 		String paused = emptyMatchPause.isPaused() ? " (paused: no participants online)" : "";
-		return "State: " + state + paused + " (" + mode + "), target score: " + config.targetScore()
+		return "Game mode: " + config.mode().displayName() + ". State: " + state + paused + " (" + mode + "), target score: " + config.targetScore()
 			+ ", round seconds: " + config.roundDurationSeconds() + ", difficulty: " + difficultyDescription();
 	}
 
@@ -703,8 +833,8 @@ public final class MinuteRushGame {
 		task = selection.task();
 		currentTaskId = selection.id();
 		currentTaskDifficulty = selection.difficulty();
-		if (task instanceof com.edwinc125.minuterush.task.DeathTask) {
-			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+		if (isDeathTask()) {
+			protectDeathsFor(currentTaskId);
 		}
 		skipVote.clear();
 		taskHistory.selected(selection.id());
@@ -867,6 +997,13 @@ public final class MinuteRushGame {
 		String streak = winStreak.count() >= WinStreak.ANNOUNCE_FROM
 			? playerNames.getOrDefault(winStreak.holder(), "?") + " on a " + winStreak.count() + "-win streak"
 			: null;
+		if (run != null && (state == MatchState.RUN_ACTIVE || state == MatchState.MATCH_OVER)) {
+			for (ServerPlayer player : activePlayers()) {
+				player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+					run.actionBar(player.getUUID())));
+			}
+			return;
+		}
 		for (ServerPlayer player : activePlayers()) {
 			Standings.Line line = Standings.line(participantScores, playerNames, player.getUUID());
 			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
@@ -916,8 +1053,8 @@ public final class MinuteRushGame {
 		if (testPlayer != null) {
 			ServerPlayer online = server.getPlayerList().getPlayer(testPlayer.getUUID());
 			if (online != null) testPlayer = online;
-			if (testTask instanceof com.edwinc125.minuterush.task.DeathTask) {
-				arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+			if (isDeathTaskId(testTaskId())) {
+				protectDeathsFor(testTaskId());
 			}
 			trackStandingBlock(testPlayer);
 		}
@@ -933,8 +1070,8 @@ public final class MinuteRushGame {
 
 	private void assignTestTask() {
 		testTask = testSelections.get(testIndex).task();
-		if (testTask instanceof com.edwinc125.minuterush.task.DeathTask) {
-			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+		if (isDeathTaskId(testTaskId())) {
+			protectDeathsFor(testTaskId());
 		}
 		testTask.begin(testPlayer);
 		testPlayer.sendSystemMessage(Component.literal(
@@ -1062,6 +1199,10 @@ public final class MinuteRushGame {
 		if (state == MatchState.ROUND_ACTIVE && task instanceof com.edwinc125.minuterush.task.InteractionTask interaction) {
 			tasks.add(interaction);
 		}
+		if (state == MatchState.RUN_ACTIVE && run != null
+				&& run.currentTask(player.getUUID()) instanceof com.edwinc125.minuterush.task.InteractionTask interaction) {
+			tasks.add(interaction);
+		}
 		if (isCategoryTest(player) && testTask instanceof com.edwinc125.minuterush.task.InteractionTask interaction
 				&& !tasks.contains(interaction)) {
 			tasks.add(interaction);
@@ -1123,7 +1264,11 @@ public final class MinuteRushGame {
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				(float) ticksRemaining / (config.roundDurationSeconds() * 20.0f))));
 		} else if (state == MatchState.COUNTDOWN || state == MatchState.PRE_GAME_COUNTDOWN) {
-			bossbar.setName(nextRoundName(doubleAhead, Math.max(1, (countdownTicks + 19) / 20), flash));
+			bossbar.setName(isGauntlet()
+				? Component.literal("The Gauntlet starts in ").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)
+					.append(Component.literal(Math.max(1, (countdownTicks + 19) / 20) + "s")
+						.withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD))
+				: nextRoundName(doubleAhead, Math.max(1, (countdownTicks + 19) / 20), flash));
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				countdownTicks / (float) (config.preGameCountdownSeconds() * 20))));
 		} else if (state == MatchState.INTERMISSION) {
@@ -1134,7 +1279,7 @@ public final class MinuteRushGame {
 			bossbar.setName(Component.literal("Returning to lobby in " + Math.max(1, (matchOverTicks + 19) / 20) + "s")
 				.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
-				matchOverTicks / (float) (MATCH_END_DELAY_SECONDS * 20))));
+				matchOverTicks / (float) (matchEndSeconds * 20))));
 		}
 
 		ScoreboardDisplay.refresh(server, this);
@@ -1173,6 +1318,7 @@ public final class MinuteRushGame {
 			updatePresentation();
 			return;
 		}
+		clearRun();
 		arena.restoreLobbyState();
 		cleanupPending = arena.cleanupActive();
 		state = MatchState.IDLE;
@@ -1350,30 +1496,134 @@ public final class MinuteRushGame {
 		}
 	}
 
+	/** Picks the Gauntlet list now that everyone is in the arena, and hands out the first tasks. */
+	private void startRun() {
+		java.util.Collection<ServerPlayer> players = activePlayers();
+		int seconds = GauntletRules.secondsPerTask(config.gauntletMinutes(), config.gauntletTasks());
+		run = GauntletRun.create(runHost, server.overworld(), random, config,
+			id -> arena.taskAvailable(id) && arena.taskPossibleForRun(id, players, seconds)
+				&& !(id.startsWith(com.edwinc125.minuterush.task.TriviaCatalog.QUESTION_PREFIX)
+					&& triviaHistory().isRecent(id)));
+		for (TaskFactory.Selection selection : run.tasks()) {
+			if (selection.id().startsWith(com.edwinc125.minuterush.task.TriviaCatalog.QUESTION_PREFIX)) {
+				triviaHistory().asked(selection.id());
+			}
+		}
+		// The warm-up: Easy until the first player has done the list's easy start (see GauntletRun#endWarmUp).
+		arena.setGameDifficulty(net.minecraft.world.Difficulty.EASY);
+		bossbar.setVisible(false);
+		ScoreboardDisplay.clear(server);
+		run.start(participants, matchTicks);
+		run.updatePresentation(matchTicks);
+	}
+
+	private void tickRun() {
+		arena.expandBorder(config);
+		for (ServerPlayer player : activePlayers()) {
+			trackStandingBlock(player);
+		}
+		GauntletRun.Result result = run.tick(matchTicks);
+		if (result != null) {
+			endRun(result);
+			return;
+		}
+		if (matchTicks % 10 == 0) {
+			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+				if (!participants.contains(player.getUUID())) {
+					run.showSpectator(player);
+				}
+			}
+		}
+	}
+
+	/** Someone finished every task, or time ran out: show the final standings, then return to the lobby. */
+	private void endRun(GauntletRun.Result result) {
+		state = MatchState.MATCH_OVER;
+		matchEndSeconds = GauntletRules.MATCH_END_SECONDS;
+		matchOverTicks = matchEndSeconds * 20;
+		List<String> names = result.winners().stream().map(id -> playerNames.getOrDefault(id, "?")).toList();
+		Component headline;
+		if (names.isEmpty()) {
+			headline = Component.literal("Time's up! Nobody finished a task.").withStyle(ChatFormatting.GOLD,
+				ChatFormatting.BOLD);
+			title("Time's up!", "Nobody finished a task");
+		} else {
+			String who = WinnerNames.join(names) + " " + WinnerNames.verb(names);
+			String how = result.timeUp()
+				? " the Gauntlet with " + run.done(result.winners().get(0)) + "/" + run.taskCount() + " tasks!"
+				: " the Gauntlet in " + run.finishTime(result.winners().get(0)) + "!";
+			headline = Component.literal((result.timeUp() ? "Time's up! " : "") + who + how)
+				.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+			title(who + " the Gauntlet!", "Returning to lobby in " + matchEndSeconds + "s");
+		}
+		server.getPlayerList().broadcastSystemMessage(headline, false);
+		server.getPlayerList().broadcastSystemMessage(Component.literal("Final standings:")
+			.withStyle(ChatFormatting.GOLD), false);
+		for (Component line : run.standingsLines(true)) {
+			server.getPlayerList().broadcastSystemMessage(line, false);
+		}
+		server.getPlayerList().broadcastSystemMessage(Component.literal("Use /minute-rush start to play again.")
+			.withStyle(ChatFormatting.GRAY), false);
+		playSound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+		run.showFinalStandings(server.getPlayerList().getPlayers());
+		updatePresentation();
+	}
+
+	private void clearRun() {
+		if (run != null) {
+			run.clear(server.getPlayerList().getPlayers());
+			run = null;
+		}
+	}
+
 	/** Whether the game decides what a death costs this player: match participants and category testers. */
 	public boolean involvesPlayer(ServerPlayer player) {
 		return isMatchInProgress() && isParticipant(player) || isCategoryTest(player);
 	}
 
 	/**
-	 * Whether this death keeps the player's items and XP. In Minute Rush that is any death during a death, kill or
-	 * player task round, or within the grace period after it. {@code causes} are the death task events this death
-	 * counts for ({@link com.edwinc125.minuterush.task.DeathCauses}), for modes that judge each death by what it does.
+	 * Whether this death keeps the player's items and XP: only a death while trying to do a death, kill, damage or
+	 * player task, by that task's cause or a similar one ({@link com.edwinc125.minuterush.task.DeathRelevance}). In
+	 * Minute Rush that covers the round and the grace period after it; in Gauntlet, the player's current task.
 	 */
 	public boolean keepsInventoryOnDeath(ServerPlayer player, List<String> causes) {
-		return involvesPlayer(player) && arena.keepInventoryActive();
+		if (!involvesPlayer(player)) {
+			return false;
+		}
+		if (state == MatchState.RUN_ACTIVE && run != null && !isCategoryTest(player)) {
+			return com.edwinc125.minuterush.task.DeathRelevance.protects(run.currentTaskId(player.getUUID()), causes);
+		}
+		return arena.keepInventoryActive()
+			&& com.edwinc125.minuterush.task.DeathRelevance.protects(protectedTaskId, causes);
 	}
 
 	public void playerDied(ServerPlayer player) {
 		if (state == MatchState.ROUND_ACTIVE && isDeathTask()) {
-			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+			protectDeathsFor(currentTaskId);
 		}
 	}
 
+	/**
+	 * Opens (or extends) the keep-inventory window for a task: until the grace period after the last call, deaths
+	 * whose cause fits this task keep the player's items (see {@link com.edwinc125.minuterush.task.DeathRelevance}).
+	 */
+	private void protectDeathsFor(String taskId) {
+		protectedTaskId = taskId;
+		arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+	}
+
+	private String testTaskId() {
+		return testSelections.isEmpty() ? null : testSelections.get(testIndex).id();
+	}
+
 	private boolean isDeathTask() {
-		return currentTaskId != null && (currentTaskId.startsWith("kill-")
-			|| currentTaskId.endsWith("-damage") || currentTaskId.equals("fall-damage")
-			|| currentTaskId.startsWith("death-"));
+		return isDeathTaskId(currentTaskId);
+	}
+
+	/** Tasks during which dying is part of the job or a real risk: death, kill and take-damage tasks. */
+	static boolean isDeathTaskId(String id) {
+		return id != null && (id.startsWith("kill-") || id.endsWith("-damage") || id.equals("fall-damage")
+			|| id.startsWith("death-"));
 	}
 
 	/**
@@ -1385,7 +1635,7 @@ public final class MinuteRushGame {
 			clearPlayerInteractionGlow();
 			return;
 		}
-		arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+		protectDeathsFor(currentTaskId);
 		for (ServerPlayer player : activePlayers()) {
 			// Use the glowing tag, not the Glowing effect, so the player's own effects (e.g. a glowing
 			// potion or spectral arrow) are never overwritten or removed. Players who already had the

@@ -1,5 +1,6 @@
 package com.edwinc125.minuterush.command;
 
+import com.edwinc125.minuterush.config.GameMode;
 import com.edwinc125.minuterush.config.MinuteRushConfig;
 import com.edwinc125.minuterush.game.Comeback;
 import com.edwinc125.minuterush.task.MatchDifficulty;
@@ -45,11 +46,17 @@ public final class ConfigBook {
 	/** The key of the number field in a "Custom..." dialog; its text replaces {@code $(value)} in the command. */
 	static final String CUSTOM_KEY = "value";
 
-	private static final int DIFFICULTY_PAGE = 2;
-	private static final int PVP_PAGE = 3;
-	private static final int POINTS_PAGE = 4;
-	private static final int TIME_PAGE = 5;
-	private static final int BONUSES_PAGE = 6;
+	static final int[] TASK_OPTIONS = {5, 8, 10, 12, 15};
+	static final int[] MINUTE_OPTIONS = {15, 20, 30, 45, 60};
+
+	private static final int MODE_PAGE = 2;
+	private static final int DIFFICULTY_PAGE = 3;
+	private static final int PVP_PAGE = 4;
+	private static final int POINTS_PAGE = 5;
+	private static final int TIME_PAGE = 6;
+	private static final int BONUSES_PAGE = 7;
+	private static final int TASKS_PAGE = 8;
+	private static final int TIME_LIMIT_PAGE = 9;
 
 	private ConfigBook() {}
 
@@ -85,25 +92,89 @@ public final class ConfigBook {
 
 	/** @param locked the viewer cannot change settings right now (a match is running) */
 	static List<Component> pages(MinuteRushConfig config, boolean locked) {
-		return List.of(overview(config, locked), difficultyPage(config, locked), pvpPage(config, locked),
-			pointsPage(config, locked), timePage(config, locked), bonusesPage(config, locked));
+		return List.of(overview(config, locked), modePage(config, locked), difficultyPage(config, locked),
+			pvpPage(config, locked), pointsPage(config, locked), timePage(config, locked), bonusesPage(config, locked),
+			tasksPage(config, locked), timeLimitPage(config, locked));
 	}
 
+	/**
+	 * The first page: the game mode as the heading (click it to change mode), then that mode's settings. A page holds
+	 * 14 lines: with five settings there is no room for a subtitle or a gap above the hint.
+	 */
 	private static Component overview(MinuteRushConfig config, boolean locked) {
 		MutableComponent page = Component.empty()
-			// A page holds 14 lines: with five settings there is no room for a subtitle or a gap above the hint.
-			.append(Component.literal("Minute Rush\n\n").withStyle(ChatFormatting.BOLD))
-			.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
-			.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
-			.append(summary("Points to win", String.valueOf(config.targetScore()), POINTS_PAGE))
-			.append(summary("Time per round", config.roundDurationSeconds() + "s", TIME_PAGE))
-			.append(summary("Bonuses", bonusesSummary(config), BONUSES_PAGE));
+			.append(Component.literal(config.mode().displayName() + " ›\n\n").withStyle(style -> style
+				.withBold(true)
+				.withColor(ChatFormatting.DARK_BLUE)
+				.withClickEvent(new ClickEvent.ChangePage(MODE_PAGE))
+				.withHoverEvent(new HoverEvent.ShowText(Component.literal("Change game mode")))));
+		if (config.mode() == GameMode.GAUNTLET) {
+			page.append(summary("Difficulty", difficultySummary(config), DIFFICULTY_PAGE))
+				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
+				.append(summary("Tasks", String.valueOf(config.gauntletTasks()), TASKS_PAGE))
+				.append(summary("Time limit", config.gauntletMinutes() + " min", TIME_LIMIT_PAGE));
+		} else {
+			page.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
+				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
+				.append(summary("Points to win", String.valueOf(config.targetScore()), POINTS_PAGE))
+				.append(summary("Time per round", config.roundDurationSeconds() + "s", TIME_PAGE))
+				.append(summary("Bonuses", bonusesSummary(config), BONUSES_PAGE));
+		}
 		if (locked) {
 			page.append(Component.literal("Locked during a match.").withStyle(ChatFormatting.DARK_RED));
 		} else {
 			page.append(Component.literal("Click a setting to change it.").withStyle(ChatFormatting.DARK_GRAY));
 		}
 		return page;
+	}
+
+	/** Progressive plays as medium in Gauntlet, which the overview says. */
+	static String difficultySummary(MinuteRushConfig config) {
+		String chosen = capitalize(config.difficulty().id());
+		return config.effectiveDifficulty() == config.difficulty() ? chosen
+			: chosen + " (" + capitalize(config.effectiveDifficulty().id()) + ")";
+	}
+
+	private static Component modePage(MinuteRushConfig config, boolean locked) {
+		return heading("Game mode")
+			.append(option(GameMode.MINUTE_RUSH.displayName(), config.mode() == GameMode.MINUTE_RUSH, locked,
+				"mode " + GameMode.MINUTE_RUSH.id(), "Everyone races the same task each round. First to the points"
+					+ " target wins."))
+			.append(option(GameMode.GAUNTLET.displayName(), config.mode() == GameMode.GAUNTLET, locked,
+				"mode " + GameMode.GAUNTLET.id(), "Everyone gets the same list of tasks, done in order at their own"
+					+ " pace. First to finish them all wins."))
+			.append(footer());
+	}
+
+	private static Component tasksPage(MinuteRushConfig config, boolean locked) {
+		MutableComponent page = heading("Gauntlet tasks");
+		for (int tasks : TASK_OPTIONS) {
+			page.append(option(String.valueOf(tasks), tasks == config.gauntletTasks(), locked, "tasks " + tasks,
+				"Finish " + tasks + " tasks to win."));
+		}
+		boolean custom = java.util.Arrays.stream(TASK_OPTIONS).noneMatch(tasks -> tasks == config.gauntletTasks());
+		if (custom) {
+			page.append(option(config.gauntletTasks() + " (custom)", true, locked, null, null));
+		}
+		page.append(customOption(locked, "Gauntlet tasks", "Tasks", config.gauntletTasks(), "tasks",
+			"How many tasks are in the list, " + MinuteRushConfig.MIN_GAUNTLET_TASKS + " to "
+				+ MinuteRushConfig.MAX_GAUNTLET_TASKS + "."));
+		return page.append(footer());
+	}
+
+	private static Component timeLimitPage(MinuteRushConfig config, boolean locked) {
+		MutableComponent page = heading("Time limit");
+		for (int minutes : MINUTE_OPTIONS) {
+			page.append(option(minutes + " min", minutes == config.gauntletMinutes(), locked, "time-limit " + minutes,
+				"The Gauntlet ends after " + minutes + " minutes. Whoever has done the most tasks wins."));
+		}
+		boolean custom = java.util.Arrays.stream(MINUTE_OPTIONS).noneMatch(minutes -> minutes == config.gauntletMinutes());
+		if (custom) {
+			page.append(option(config.gauntletMinutes() + " min (custom)", true, locked, null, null));
+		}
+		page.append(customOption(locked, "Time limit", "Minutes", config.gauntletMinutes(), "time-limit",
+			"How long the Gauntlet lasts, in minutes (up to " + MinuteRushConfig.MAX_GAUNTLET_MINUTES + ")."));
+		return page.append(footer());
 	}
 
 	private static Component summary(String label, String value, int page) {
@@ -260,7 +331,7 @@ public final class ConfigBook {
 
 	private static String describe(MatchDifficulty difficulty) {
 		if (difficulty.mix() == null) {
-			return "Starts easy, then medium, then hard.";
+			return "Starts easy, then medium, then hard. Plays as medium in Gauntlet.";
 		}
 		return Math.round(difficulty.mix().simpleOrEasy() * 100) + "% simple/easy, "
 			+ Math.round(difficulty.mix().medium() * 100) + "% medium, "

@@ -7,5 +7,7 @@ public enum MatchState {
 	COUNTDOWN,
 	ROUND_ACTIVE,
 	INTERMISSION,
+	/** A Gauntlet is being played: everyone on their own task, no rounds. */
+	RUN_ACTIVE,
 	MATCH_OVER
 }

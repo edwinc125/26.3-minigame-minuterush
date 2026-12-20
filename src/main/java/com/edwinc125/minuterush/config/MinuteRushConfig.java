@@ -2,6 +2,11 @@ package com.edwinc125.minuterush.config;
 
 import com.edwinc125.minuterush.task.MatchDifficulty;
 
+/**
+ * Match settings. {@code mode} picks the game mode; {@code gauntletTasks} and {@code gauntletMinutes} only apply to
+ * {@link GameMode#GAUNTLET}, and {@code targetScore}, {@code roundDurationSeconds}, {@code comeback} and
+ * {@code doublePoints} only to {@link GameMode#MINUTE_RUSH}.
+ */
 public record MinuteRushConfig(
 		int targetScore,
 		int roundDurationSeconds,
@@ -15,48 +20,64 @@ public record MinuteRushConfig(
 		MatchDifficulty difficulty,
 		boolean pvp,
 		boolean comeback,
-		boolean doublePoints) {
+		boolean doublePoints,
+		GameMode mode,
+		int gauntletTasks,
+		int gauntletMinutes) {
 	public static final MinuteRushConfig DEFAULT = new MinuteRushConfig(10, 60);
+	/** A Gauntlet list is between these sizes, so it still fits the sidebar. */
+	public static final int MIN_GAUNTLET_TASKS = 5;
+	public static final int MAX_GAUNTLET_TASKS = 15;
+	public static final int MAX_GAUNTLET_MINUTES = 120;
 
 	public MinuteRushConfig(int targetScore, int roundDurationSeconds) {
-		this(targetScore, roundDurationSeconds, 5, 5, 20, 20, 5, 1500, 5, MatchDifficulty.PROGRESSIVE, true, true, true);
+		this(targetScore, roundDurationSeconds, 5, 5, 20, 20, 5, 1500, 5, MatchDifficulty.PROGRESSIVE, true, true, true,
+			GameMode.MINUTE_RUSH, 10, 30);
 	}
 
 	public MinuteRushConfig {
 		if (targetScore < 1 || roundDurationSeconds < 1 || preGameCountdownSeconds < 1
 				|| interRoundBreakSeconds < 1 || arenaChunkWidth < 1 || arenaChunkDepth < 1
 				|| borderExpansionBlocksPerSecond < 1 || maxBorderSize < 1
-				|| keepInventoryGraceSeconds < 1) {
+				|| keepInventoryGraceSeconds < 1 || gauntletMinutes < 1) {
 			throw new IllegalArgumentException("Minute Rush settings must be positive");
 		}
-		if (difficulty == null) {
-			throw new IllegalArgumentException("Minute Rush difficulty must be set");
+		if (difficulty == null || mode == null) {
+			throw new IllegalArgumentException("Minute Rush difficulty and mode must be set");
+		}
+		if (gauntletTasks < MIN_GAUNTLET_TASKS || gauntletTasks > MAX_GAUNTLET_TASKS
+				|| gauntletMinutes > MAX_GAUNTLET_MINUTES) {
+			throw new IllegalArgumentException("Gauntlet settings are out of range");
 		}
 	}
 
 	public MinuteRushConfig withTargetScore(int targetScore) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
 	}
 
 	public MinuteRushConfig withRoundDurationSeconds(int roundDurationSeconds) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
 	}
 
 	public MinuteRushConfig withDifficulty(MatchDifficulty difficulty) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
 	}
 
 	/** @param pvp true: players can hurt each other all match; false: only during tasks that target a player */
 	public MinuteRushConfig withPvp(boolean pvp) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
 	}
 
 	/**
@@ -66,17 +87,55 @@ public record MinuteRushConfig(
 	public MinuteRushConfig withComeback(boolean comeback) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
 	}
 
 	/** @param doublePoints true: some rounds with an Easy, Medium or Hard task are worth 2 points */
 	public MinuteRushConfig withDoublePoints(boolean doublePoints) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
-			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints);
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
+	}
+
+	public MinuteRushConfig withMode(GameMode mode) {
+		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
+			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
+	}
+
+	public MinuteRushConfig withGauntletTasks(int gauntletTasks) {
+		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
+			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
+	}
+
+	public MinuteRushConfig withGauntletMinutes(int gauntletMinutes) {
+		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
+			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes);
+	}
+
+	/**
+	 * The difficulty a match actually plays at. Gauntlet has no progressive mode (its list is picked once, at the
+	 * start), so progressive plays as medium there.
+	 */
+	public MatchDifficulty effectiveDifficulty() {
+		return mode == GameMode.GAUNTLET && difficulty == MatchDifficulty.PROGRESSIVE ? MatchDifficulty.MEDIUM
+			: difficulty;
 	}
 
 	public String matchStartSummary() {
+		if (mode == GameMode.GAUNTLET) {
+			String difficultyText = effectiveDifficulty() == difficulty ? difficulty.id()
+				: effectiveDifficulty().id() + " (progressive isn't available in Gauntlet)";
+			return "Match settings: Gauntlet, " + gauntletTasks + " tasks, time limit " + gauntletMinutes
+				+ " minutes, difficulty " + difficultyText + ", PvP " + (pvp ? "on" : "off") + ".";
+		}
 		return "Match settings: difficulty " + difficulty.id() + ", PvP " + (pvp ? "on" : "off")
 			+ ", comeback help " + (comeback ? "on" : "off")
 			+ ", double point rounds " + (doublePoints ? "on" : "off") + ", points to win " + targetScore

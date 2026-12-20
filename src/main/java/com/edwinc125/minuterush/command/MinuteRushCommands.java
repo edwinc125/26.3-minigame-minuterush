@@ -1,5 +1,7 @@
 package com.edwinc125.minuterush.command;
 
+import com.edwinc125.minuterush.config.GameMode;
+import com.edwinc125.minuterush.config.MinuteRushConfig;
 import com.edwinc125.minuterush.game.MinuteRushGame;
 import com.edwinc125.minuterush.task.MatchDifficulty;
 import java.util.function.Supplier;
@@ -66,6 +68,44 @@ public final class MinuteRushCommands {
 							return change(context.getSource(), gameSupplier, book, "difficulty", difficulty.id(),
 								game -> game.setDifficulty(difficulty));
 						})))
+				.then(Commands.literal("mode")
+					.then(withBook(Commands.argument("mode", StringArgumentType.word())
+						.suggests((context, builder) -> SharedSuggestionProvider.suggest(
+							java.util.Arrays.stream(GameMode.values()).map(GameMode::id), builder)),
+						(context, book) -> {
+							String id = StringArgumentType.getString(context, "mode");
+							GameMode mode = GameMode.parse(id);
+							if (mode == null) {
+								context.getSource().sendFailure(Component.literal("Unknown game mode \"" + id
+									+ "\". Use minute-rush or gauntlet."));
+								return 0;
+							}
+							return change(context.getSource(), gameSupplier, book, "the game mode", mode.displayName(),
+								game -> game.setMode(mode));
+						})))
+				.then(Commands.literal("tasks")
+					.then(withBook(Commands.argument("count", IntegerArgumentType.integer(1)),
+						(context, book) -> {
+							int count = IntegerArgumentType.getInteger(context, "count");
+							if (count < MinuteRushConfig.MIN_GAUNTLET_TASKS || count > MinuteRushConfig.MAX_GAUNTLET_TASKS) {
+								return refuse(context.getSource(), book, "A Gauntlet has "
+									+ MinuteRushConfig.MIN_GAUNTLET_TASKS + " to " + MinuteRushConfig.MAX_GAUNTLET_TASKS
+									+ " tasks, so the list fits the sidebar.");
+							}
+							return change(context.getSource(), gameSupplier, book, "Gauntlet tasks",
+								String.valueOf(count), game -> game.setGauntletTasks(count));
+						})))
+				.then(Commands.literal("time-limit")
+					.then(withBook(Commands.argument("minutes", IntegerArgumentType.integer(1)),
+						(context, book) -> {
+							int minutes = IntegerArgumentType.getInteger(context, "minutes");
+							if (minutes > MinuteRushConfig.MAX_GAUNTLET_MINUTES) {
+								return refuse(context.getSource(), book, "The time limit can be at most "
+									+ MinuteRushConfig.MAX_GAUNTLET_MINUTES + " minutes.");
+							}
+							return change(context.getSource(), gameSupplier, book, "the Gauntlet time limit",
+								minutes + " minutes", game -> game.setGauntletMinutes(minutes));
+						})))
 				.then(Commands.literal("pvp")
 					.then(withBook(Commands.literal("on"), (context, book) -> change(context.getSource(),
 						gameSupplier, book, "PvP", "on", game -> game.setPvp(true))))
@@ -85,6 +125,8 @@ public final class MinuteRushCommands {
 				.executes(context -> status(context.getSource(), gameSupplier))));
 		dispatcher.register(Commands.literal("voteskip")
 			.executes(context -> voteSkip(context.getSource(), gameSupplier)));
+		dispatcher.register(Commands.literal("skiptask")
+			.executes(context -> skipTask(context.getSource(), gameSupplier)));
 	}
 
 	private static boolean isOperator(CommandSourceStack source) {
@@ -153,7 +195,9 @@ public final class MinuteRushCommands {
 			case "start" -> game.start();
 			case "solo-exit" -> game.reset("Singleplayer test mode stopped.");
 			case "skip" -> source.getPlayer() != null && game.isCategoryTest(source.getPlayer())
-				? game.skipTestTask(source.getPlayer()) : game.skipRound();
+				? game.skipTestTask(source.getPlayer())
+				: source.getPlayer() != null && game.state() == com.edwinc125.minuterush.game.MatchState.RUN_ACTIVE
+					? game.replaceOwnTask(source.getPlayer()) : game.skipRound();
 			default -> "Unknown command action.";
 		};
 		source.sendSuccess(() -> Component.literal(message), true);
@@ -187,6 +231,26 @@ public final class MinuteRushCommands {
 			return 0;
 		}
 		source.sendSuccess(() -> Component.literal(message), true);
+		return 1;
+	}
+
+	/** Refuses a setting value, with the low note when it came from the book. */
+	private static int refuse(CommandSourceStack source, boolean fromBook, String reason) {
+		source.sendFailure(Component.literal(reason));
+		if (fromBook && source.getPlayer() != null) {
+			ConfigBook.clickSound(source.getPlayer(), false);
+		}
+		return 0;
+	}
+
+	private static int skipTask(CommandSourceStack source, Supplier<MinuteRushGame> supplier) {
+		MinuteRushGame game = supplier.get();
+		if (game == null || source.getPlayer() == null) {
+			source.sendFailure(Component.literal("Run this command as a player in a world."));
+			return 0;
+		}
+		String message = game.skipTask(source.getPlayer());
+		source.sendSuccess(() -> Component.literal(message), false);
 		return 1;
 	}
 

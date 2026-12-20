@@ -22,12 +22,19 @@ public final class ScoreboardDisplay {
 
 	public static void refresh(MinecraftServer server, MinuteRushGame game) {
 		ServerScoreboard scoreboard = server.getScoreboard();
+		if (game.config().mode() == com.edwinc125.minuterush.config.GameMode.GAUNTLET && !game.isLobby()) {
+			// Each player has their own sidebar in a Gauntlet (see PersonalSidebar).
+			clear(server);
+			return;
+		}
+		Component title = title(game.config().mode());
 		Objective objective = scoreboard.getObjective(OBJECTIVE);
 		if (objective == null) {
-			objective = scoreboard.addObjective(OBJECTIVE, ObjectiveCriteria.DUMMY,
-				Component.literal("MINUTE RUSH").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+			objective = scoreboard.addObjective(OBJECTIVE, ObjectiveCriteria.DUMMY, title,
 				ObjectiveCriteria.RenderType.INTEGER, false, null);
 			scoreboard.setDisplayObjective(DisplaySlot.SIDEBAR, objective);
+		} else if (!objective.getDisplayName().equals(title)) {
+			objective.setDisplayName(title);
 		}
 		if (game.isLobby()) {
 			refreshLobby(scoreboard, objective, game);
@@ -55,6 +62,12 @@ public final class ScoreboardDisplay {
 			scoreboard.getOrCreatePlayerScore(ScoreHolder.fromGameProfile(player.getGameProfile()), objective)
 				.set(game.score(player.getUUID()));
 		}
+	}
+
+	/** The sidebar header: just the mode's name, e.g. "MINUTE RUSH" or "GAUNTLET". */
+	static Component title(com.edwinc125.minuterush.config.GameMode mode) {
+		return Component.literal(mode.displayName().toUpperCase(java.util.Locale.ROOT))
+			.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
 	}
 
 	private static void refreshLobby(ServerScoreboard scoreboard, Objective objective, MinuteRushGame game) {

@@ -56,6 +56,14 @@ public class ChatTask implements MinuteRushTask {
 		}
 	}
 
+	/**
+	 * Whether the message would answer this task for the player, whether or not they are on it. Used to keep answers
+	 * out of chat in modes where players reach the same question at different times.
+	 */
+	public boolean answers(ServerPlayer player, String message) {
+		return playerMatcher != null ? playerMatcher.test(player, message.trim()) : matches(message);
+	}
+
 	boolean matches(String message) {
 		return matcher.test(message.trim());
 	}

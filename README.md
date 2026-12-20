@@ -1,6 +1,9 @@
 # Minute Rush
 
-Minute Rush is a Fabric 26.3 minigame. Everyone receives the same randomly selected task, and the first player to complete it wins the round. The first player to reach 10 round wins takes the match. A round times out after 60 seconds and immediately starts a new task.
+Minute Rush is a Fabric 26.3 minigame with two game modes, picked in the settings book:
+
+- **Minute Rush** (the default): everyone receives the same randomly selected task, and the first player to complete it wins the round. The first player to reach 10 round wins takes the match. A round times out after 60 seconds and immediately starts a new task.
+- **Gauntlet**: everyone gets the same list of 10 tasks and works through it in order, at their own pace. The first player to finish every task wins. See [Gauntlet](#gauntlet) below.
 
 ## Running
 
@@ -11,6 +14,9 @@ Minute Rush is a Fabric 26.3 minigame. Everyone receives the same randomly selec
 Anyone can use:
 
 - `/minute-rush config` - open the settings book (the book in the first lobby hotbar slot does the same): difficulty, PvP, points to win, time per round, and bonuses (comeback help and double point rounds)
+- `/minute-rush config mode <minute-rush|gauntlet>` - set the game mode
+- `/minute-rush config tasks <5-15>` - set how many tasks a Gauntlet has
+- `/minute-rush config time-limit <minutes>` - set the Gauntlet time limit (up to 120)
 - `/minute-rush config score <value>` - set the points needed to win
 - `/minute-rush config duration <seconds>` - set the time per round
 - `/minute-rush config difficulty <easy|medium|hard|progressive>` - set the match difficulty
@@ -19,7 +25,8 @@ Anyone can use:
 - `/minute-rush config double-points <on|off>` - turn double point rounds on or off (see below)
 - `/minute-rush status` - inspect match state
 - `/minute-rush reset` - vote to reset the match; all connected match participants must agree. Operators reset immediately
-- `/voteskip` - vote to skip the current round
+- `/voteskip` - vote to skip the current round (in Gauntlet: vote to replace your current task for everyone)
+- `/skiptask` - in Gauntlet, move your current task to the end of your list (after 2 minutes on it)
 
 Settings changes are announced to everyone. Settings are locked for everyone, operators included, while a match is running; the book still opens to show them. Clicking a setting in the book plays a ding (a low note if the change was refused).
 At match initialization, everyone is also told the selected difficulty, PvP setting, points target and round duration, and while the arena is prepared each setting is shown in the title in turn. In progressive mode, the title and chat show EASY MODE (green) when the arena is ready, then MEDIUM MODE (yellow) and HARD MODE (red) in the break before the first round of each new phase.
@@ -39,7 +46,7 @@ If all match participants disconnect, the match and world ticks pause until a pa
 
 Task selection combines each catalog rarity with its action multiplier: crafting 1.50, movement/exploration 1.40, interactive/combat 1.25, mine/place/collect 0.80, and hold 0.40. Collection and mining tasks no longer grant starter items; players must obtain the required resources normally. The amount a collection task asks for is random by difficulty: Easy 4 to 32 (most often 7 or 8), Medium 2 to 16 (most often 4), Hard 2 to 8 (most often 2).
 
-Quickfire and maths answers are sent as ordinary chat messages. Generated letter and alphanumeric targets ignore letter case; maths division accepts equivalent decimal forms, not fractions. During death, kill and player task rounds, and for the configured grace period afterward, match players keep their items and XP when they die. This is decided for each player as they die; the match world's keepInventory game rule is never changed. After respawning, a player who had items is told whether they were kept or where they dropped ("Your items were dropped at X, Y, Z.").
+Quickfire and maths answers are sent as ordinary chat messages. Generated letter and alphanumeric targets ignore letter case; maths division accepts equivalent decimal forms, not fractions. Deaths while trying to do a task keep the player's items and XP (lenient keep-inventory): during a death, kill, take-damage or player task round, and for the configured grace period afterward, a death by the task's own cause or a similar one is protected. Similar causes: fire and lava; drowning and suffocating; any kind of fall; being killed by any mob for "be killed by" and kill tasks; any projectile for projectile damage; another player for player tasks. Any other death drops the items as usual, so a death task can't be used as a free reset. This is decided for each player as they die; the match world's keepInventory game rule is never changed. After respawning, a player who had items is told whether they were kept or where they dropped ("Your items were dropped at X, Y, Z.").
 
 Wood crafting includes both any-type and specific-type tasks. The 16-colour families have the same: craft wool, wool stairs, wool slabs, carpets, cushions, concrete powder, concrete stairs and slabs, dyed terracotta and stained glass, smelt glazed terracotta, place any of them, and mine concrete (made by wetting powder), each in one colour or "of any colour". Beds work the same way, and straw beds (three hay bales) need a village. A colour whose dye has a specific source (green, lime and cyan need cactus, brown needs a jungle, black and gray need squid) is only drawn when that biome is inside the border. Other crafts include ladders, boats, glass and panes, bricks, flower pots, terracotta, mushroom stew, paintings, item frames, fishing rods, bows, armor stands, shields, lanterns, chains, bread, scaffolding, compasses, clocks, TNT, bookshelves, spyglasses and cakes; 26.3's red shrub and leaf litter can be collected and placed. Poplar and shelf mushroom tasks require a Dappled Forest in the arena; pale oak requires a Pale Garden. The Nether is not reachable during a match (see below), so specific crimson and warped tasks remain available in category tests but are excluded from normal selection. The warden and breeze tasks require a predicted ancient city or trial chambers inside the border, respectively. As with village prediction, the seed-based survey does not guarantee that the structure actually generated; the warden check is conservative and does not detect every deep-dark area.
 
@@ -83,6 +90,20 @@ The match difficulty (`/minute-rush config difficulty <mode>`, default `progress
 `progressive` plays as `easy` for 5 minutes or 3N completed tasks, then `medium` for 7 minutes or 4N completed tasks (whichever comes first each time), then `hard` for the rest of the match. In every mode tasks are Simple or Easy only for 5 minutes or until 3N have been completed (whichever comes first), so players can gather resources first. A task counts as completed when someone finishes its round; rounds that time out or are skipped don't count. N is the number of players in the match: spectators are not counted, but players who disconnect and can still rejoin are. If a tier has no task possible in the arena, the other tiers share its chance.
 
 The match difficulty also sets the Minecraft difficulty: `easy` plays on Easy, `medium` on Normal and `hard` on Hard, and `progressive` moves from Easy to Normal to Hard with its phases. Whatever the mode, the game stays on Easy while tasks are limited to Simple and Easy (the first 5 minutes or 3N completed tasks), including the arena wait and countdown. The difficulty only changes when a new task starts. The lobby is always on Peaceful: the server switches to it when it starts and again when each match ends. Players in survival are put in adventure mode in the lobby, so lobby items and the lobby can't be built with (creative and spectator players, and anyone running a category test, are left alone).
+
+## Gauntlet
+
+Set the mode with the heading of the settings book or `/minute-rush config mode gauntlet`. The settings book then shows the Gauntlet settings: difficulty, PvP, the number of tasks (default 10, 5 to 15) and the time limit (default 30 minutes). Points to win, time per round, comeback help and double point rounds only apply to Minute Rush.
+
+- **The list.** When the countdown ends, the game picks one list for everyone. The first 2 tasks are Simple or Easy; the rest follow the match difficulty's mix (Easy, Medium or Hard; progressive plays as Medium). No task appears twice. Tasks that need another player are left out. Tasks that need a certain moment (hostile mobs at night, sleeping, setting a spawn point, eggs) only appear in the second half of the list, and only when Easy or Medium. Biome tasks are judged by how far players can travel in the time per task (the time limit divided by the number of tasks, at least a minute). Times of day and what players stand on at the start don't matter.
+- **Playing.** Each player gets their current task as a title and in chat. When they finish it, everyone sees "Alex has finished task 3/10!" and the next task is shown. Mobs stay on Easy until the first player finishes 2 tasks, then use the match difficulty. The border grows as in Minute Rush, to at most 1,500 by 1,500.
+- **Screen.** Each player has their own bossbar (their task, coloured by difficulty, and the time left) and their own sidebar: `Task 4/10:`, the task (wrapped over up to 3 lines), a blank line, then `Standings:` sorted live, e.g. `1. Alex 4/10`. Spectators see the standings. The action bar shows the leader, your tasks done and your place.
+- **Stuck?** After 2 minutes on a task, `/skiptask` (or the [Skip task] button in chat) moves it to the end of your list; you still have to do it. `/voteskip` votes to replace your current task with a new one for everyone who hasn't done it (players who have keep the credit); it passes with the same majority as a Minute Rush skip vote, among online players who haven't done it. An operator's `/minute-rush skip` replaces their own current task straight away.
+- **Chat answers.** Players reach quickfire, trivia and maths questions at different times, so a chat message that answers any chat task in the list is kept out of chat. It still counts for the sender, who sees it marked as hidden.
+- **Deaths.** Lenient keep-inventory, as in Minute Rush: a death while trying to do your current task (by its cause or a similar one) keeps your items and XP. Other deaths drop them as usual.
+- **Winning.** The first player to finish every task wins (players finishing on the same tick share the win). If the time limit runs out first, whoever has done the most tasks wins, ties going to whoever got there first. Warnings come at 10, 5 and 1 minutes and 30 seconds left. The final standings, with each player's time, stay up for 15 seconds before everyone returns to the lobby.
+
+Disconnected players keep their progress and pick up where they left off when they rejoin. `/minute-rush solo-start` in Gauntlet mode gives a timed solo run.
 
 ## Scoring extras
 
