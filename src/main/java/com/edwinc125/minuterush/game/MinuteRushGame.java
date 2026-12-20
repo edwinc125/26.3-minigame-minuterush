@@ -152,6 +152,8 @@ public final class MinuteRushGame {
 	private int lobbyCountdownTicks;
 	private int lastIntermissionSecond = -1;
 	private String currentTaskId;
+	/** The task whose deaths the keep-inventory window protects (see {@link #protectDeathsFor}). */
+	private String protectedTaskId;
 	private TaskDifficulty currentTaskDifficulty;
 	private String intermissionMessage;
 	/** The progressive phase players were last told about; null until the match's first task is chosen. */
@@ -483,8 +485,8 @@ public final class MinuteRushGame {
 		if (state != MatchState.ROUND_ACTIVE) {
 			return;
 		}
-		if (task instanceof com.edwinc125.minuterush.task.DeathTask) {
-			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+		if (isDeathTask()) {
+			protectDeathsFor(currentTaskId);
 		}
 		ticksSinceTaskAnnounced++;
 		if (--ticksRemaining <= 0) {
@@ -831,8 +833,8 @@ public final class MinuteRushGame {
 		task = selection.task();
 		currentTaskId = selection.id();
 		currentTaskDifficulty = selection.difficulty();
-		if (task instanceof com.edwinc125.minuterush.task.DeathTask) {
-			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+		if (isDeathTask()) {
+			protectDeathsFor(currentTaskId);
 		}
 		skipVote.clear();
 		taskHistory.selected(selection.id());
@@ -1051,8 +1053,8 @@ public final class MinuteRushGame {
 		if (testPlayer != null) {
 			ServerPlayer online = server.getPlayerList().getPlayer(testPlayer.getUUID());
 			if (online != null) testPlayer = online;
-			if (testTask instanceof com.edwinc125.minuterush.task.DeathTask) {
-				arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+			if (isDeathTaskId(testTaskId())) {
+				protectDeathsFor(testTaskId());
 			}
 			trackStandingBlock(testPlayer);
 		}
@@ -1068,8 +1070,8 @@ public final class MinuteRushGame {
 
 	private void assignTestTask() {
 		testTask = testSelections.get(testIndex).task();
-		if (testTask instanceof com.edwinc125.minuterush.task.DeathTask) {
-			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+		if (isDeathTaskId(testTaskId())) {
+			protectDeathsFor(testTaskId());
 		}
 		testTask.begin(testPlayer);
 		testPlayer.sendSystemMessage(Component.literal(
@@ -1580,25 +1582,38 @@ public final class MinuteRushGame {
 	}
 
 	/**
-	 * Whether this death keeps the player's items and XP. In Minute Rush that is any death during a death, kill or
-	 * player task round, or within the grace period after it. {@code causes} are the death task events this death
-	 * counts for ({@link com.edwinc125.minuterush.task.DeathCauses}), for modes that judge each death by what it does.
+	 * Whether this death keeps the player's items and XP: only a death while trying to do a death, kill, damage or
+	 * player task, by that task's cause or a similar one ({@link com.edwinc125.minuterush.task.DeathRelevance}). In
+	 * Minute Rush that covers the round and the grace period after it; in Gauntlet, the player's current task.
 	 */
 	public boolean keepsInventoryOnDeath(ServerPlayer player, List<String> causes) {
 		if (!involvesPlayer(player)) {
 			return false;
 		}
 		if (state == MatchState.RUN_ACTIVE && run != null && !isCategoryTest(player)) {
-			// Lenient: any death while your current task is one that risks dying (a death, kill or damage task).
-			return isDeathTaskId(run.currentTaskId(player.getUUID()));
+			return com.edwinc125.minuterush.task.DeathRelevance.protects(run.currentTaskId(player.getUUID()), causes);
 		}
-		return arena.keepInventoryActive();
+		return arena.keepInventoryActive()
+			&& com.edwinc125.minuterush.task.DeathRelevance.protects(protectedTaskId, causes);
 	}
 
 	public void playerDied(ServerPlayer player) {
 		if (state == MatchState.ROUND_ACTIVE && isDeathTask()) {
-			arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+			protectDeathsFor(currentTaskId);
 		}
+	}
+
+	/**
+	 * Opens (or extends) the keep-inventory window for a task: until the grace period after the last call, deaths
+	 * whose cause fits this task keep the player's items (see {@link com.edwinc125.minuterush.task.DeathRelevance}).
+	 */
+	private void protectDeathsFor(String taskId) {
+		protectedTaskId = taskId;
+		arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+	}
+
+	private String testTaskId() {
+		return testSelections.isEmpty() ? null : testSelections.get(testIndex).id();
 	}
 
 	private boolean isDeathTask() {
@@ -1620,7 +1635,7 @@ public final class MinuteRushGame {
 			clearPlayerInteractionGlow();
 			return;
 		}
-		arena.enableKeepInventory(config.keepInventoryGraceSeconds());
+		protectDeathsFor(currentTaskId);
 		for (ServerPlayer player : activePlayers()) {
 			// Use the glowing tag, not the Glowing effect, so the player's own effects (e.g. a glowing
 			// potion or spectral arrow) are never overwritten or removed. Players who already had the

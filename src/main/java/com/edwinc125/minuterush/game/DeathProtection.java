@@ -47,7 +47,7 @@ public final class DeathProtection {
 			return null;
 		}
 		if (death.kept()) {
-			return "Your items were kept: keep-inventory is on for this task.";
+			return "Your items were kept: you died trying to do the task.";
 		}
 		return "Your items were dropped at " + death.x() + ", " + death.y() + ", " + death.z() + ".";
 	}

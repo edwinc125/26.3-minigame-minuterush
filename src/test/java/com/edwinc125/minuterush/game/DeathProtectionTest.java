@@ -43,7 +43,7 @@ class DeathProtectionTest {
 
 	@Test
 	void messagesSayWhetherItemsWereKeptAndWhereTheyDropped() {
-		assertEquals("Your items were kept: keep-inventory is on for this task.",
+		assertEquals("Your items were kept: you died trying to do the task.",
 			DeathProtection.message(new DeathProtection.Death(true, true, 1, 2, 3)));
 		assertEquals("Your items were dropped at 10, -5, 300.",
 			DeathProtection.message(new DeathProtection.Death(false, true, 10, -5, 300)));
