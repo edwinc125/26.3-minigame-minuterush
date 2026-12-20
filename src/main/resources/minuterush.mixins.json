@@ -6,7 +6,9 @@
 		"EntityPortalMixin",
 		"ConsumeItemTriggerMixin",
 		"BredAnimalsTriggerMixin",
-		"TameAnimalTriggerMixin"
+		"TameAnimalTriggerMixin",
+		"PlayerKeepInventoryMixin",
+		"ServerPlayerKeepInventoryMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

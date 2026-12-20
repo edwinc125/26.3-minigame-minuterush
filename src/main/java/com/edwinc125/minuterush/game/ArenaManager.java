@@ -94,8 +94,6 @@ public final class ArenaManager {
 	/** Where the arena's chunk tickets were added, so they can be taken off again; null when there are none. */
 	private ChunkPos ticketCenter;
 	private int loadingTicketRadius;
-	private boolean originalKeepInventory;
-	private boolean keepInventoryCaptured;
 	private boolean preparing;
 	private boolean ready;
 	private int totalChunks;
@@ -199,7 +197,6 @@ public final class ArenaManager {
 			spectators.add(spectator.getUUID());
 			spectator.setGameMode(GameType.SPECTATOR);
 		}
-		keepInventoryCaptured = false;
 		requestSeed();
 		LobbyReturns returns = lobbyReturns();
 		for (ServerPlayer player : players) {
@@ -684,16 +681,17 @@ public final class ArenaManager {
 		return spectators.contains(player.getUUID());
 	}
 
+	/**
+	 * Keeps match players' items when they die, from now until {@code seconds} after the last call. This no longer
+	 * changes the keepInventory game rule: each death is checked against {@link #keepInventoryActive()} (see
+	 * {@link DeathProtection}).
+	 */
 	public void enableKeepInventory(int seconds) {
-		ServerLevel level = matchLevel();
-		if (!keepInventoryCaptured) {
-			originalKeepInventory = level.getGameRules()
-				.get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY);
-			keepInventoryCaptured = true;
-		}
-		level.getGameRules().set(
-			net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, server);
 		keepInventoryUntil = Math.max(keepInventoryUntil, server.overworld().getGameTime() + seconds * 20L);
+	}
+
+	public boolean keepInventoryActive() {
+		return keepInventoryUntil > 0 && server.overworld().getGameTime() < keepInventoryUntil;
 	}
 
 	/**
@@ -723,7 +721,6 @@ public final class ArenaManager {
 			tickArrivals();
 		}
 		if (keepInventoryUntil > 0 && server.overworld().getGameTime() >= keepInventoryUntil) {
-			restoreKeepInventory();
 			keepInventoryUntil = 0;
 		}
 	}
@@ -856,16 +853,6 @@ public final class ArenaManager {
 		if (matchWorld != null) {
 			matchWorld.delete();
 			matchWorld = null;
-		}
-		keepInventoryCaptured = false;
-	}
-
-	private void restoreKeepInventory() {
-		if (keepInventoryCaptured && matchWorld != null) {
-			matchWorld.level().getGameRules().set(
-				net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY,
-				originalKeepInventory, server);
-			keepInventoryCaptured = false;
 		}
 	}
 

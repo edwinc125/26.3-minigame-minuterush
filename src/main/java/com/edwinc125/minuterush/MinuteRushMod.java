@@ -23,6 +23,9 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.Items;
 import com.edwinc125.minuterush.task.EntityTaskProgress;
+import com.edwinc125.minuterush.task.DeathCauses;
+import com.edwinc125.minuterush.game.DeathProtection;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import com.edwinc125.minuterush.task.OffhandSwapProgress;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
@@ -236,22 +239,29 @@ public final class MinuteRushMod implements ModInitializer {
 				}
 			}
 		});
+		// Decided just before the player dies, so the drops that follow already know whether to keep the items.
+		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
+			if (entity instanceof ServerPlayer player && game != null && game.involvesPlayer(player)) {
+				DeathProtection.record(player.getUUID(), new DeathProtection.Death(
+					game.keepsInventoryOnDeath(player, DeathCauses.events(source)),
+					!player.getInventory().isEmpty(), player.getBlockX(), player.getBlockY(), player.getBlockZ()));
+			}
+			return true;
+		});
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+			DeathProtection.Death death = DeathProtection.take(newPlayer.getUUID());
+			String message = DeathProtection.message(death);
+			if (!alive && message != null) {
+				newPlayer.sendSystemMessage(Component.literal(message).withStyle(
+					death.kept() ? net.minecraft.ChatFormatting.GREEN : net.minecraft.ChatFormatting.RED));
+			}
+		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer deadPlayer) {
 				EntityTaskProgress.record(deadPlayer.getUUID(), "player:death");
 				UUID id = deadPlayer.getUUID();
-				if (source.is(DamageTypes.FALL)) EntityTaskProgress.record(id, "death:fall");
-				if (source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING)) EntityTaskProgress.record(id, "death:suffocation");
-				if (source.is(DamageTypes.DROWN)) EntityTaskProgress.record(id, "death:drown");
-				if (source.is(DamageTypes.LAVA)) EntityTaskProgress.record(id, "death:lava");
-				else if (source.is(DamageTypeTags.IS_FIRE)) EntityTaskProgress.record(id, "death:fire");
-				if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH)) EntityTaskProgress.record(id, "death:pricked");
-				if (source.getEntity() != null) {
-					Entity killer = source.getEntity();
-					String name = BuiltInRegistries.ENTITY_TYPE.getKey(killer.getType()).getPath();
-					EntityTaskProgress.record(id, "death:mob:" + name);
-					if (killer.getType().getCategory() == MobCategory.MONSTER) EntityTaskProgress.record(id, "death:hostile");
-					if (killer instanceof NeutralMob) EntityTaskProgress.record(id, "death:neutral");
+				for (String event : DeathCauses.events(source)) {
+					EntityTaskProgress.record(id, event);
 				}
 				if (game != null) {
 					game.playerDied(deadPlayer);
