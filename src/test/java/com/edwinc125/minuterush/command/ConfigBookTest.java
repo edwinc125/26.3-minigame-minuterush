@@ -98,6 +98,27 @@ class ConfigBookTest {
 		}
 	}
 
+	@Test
+	void timeAttackBookShowsItsOwnSettingsAndRealCommands() {
+		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+		MinuteRushCommands.register(dispatcher, () -> null);
+		MinuteRushConfig config = MinuteRushConfig.DEFAULT.withMode(com.edwinc125.minuterush.config.GameMode.TIME_ATTACK);
+		List<Component> pages = ConfigBook.pages(config, false);
+		String text = text(pages);
+		assertTrue(text.contains("Time Attack"), text);
+		assertTrue(text.contains("● 15 min"), text);
+		assertTrue(text.contains("Easy 1, Medium 2, Hard 3"), text);
+		List<String> commands = new ArrayList<>(runCommands(pages));
+		assertTrue(commands.contains(ConfigBook.command("time-limit 5")), commands.toString());
+		assertTrue(commands.contains(ConfigBook.command("mode minute-rush")), commands.toString());
+		commands.addAll(dialogCommands(pages, "25"));
+		for (String command : commands) {
+			ParseResults<CommandSourceStack> parse = dispatcher.parse(command.substring(1), null);
+			assertFalse(parse.getReader().canRead(), command + " did not parse fully");
+			assertNotNull(parse.getContext().getCommand(), command + " has no command");
+		}
+	}
+
 	private static List<String> runCommands(List<Component> pages) {
 		return clicks(pages).stream()
 			.filter(click -> click instanceof ClickEvent.RunCommand)

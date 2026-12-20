@@ -69,4 +69,31 @@ class GauntletRulesTest {
 		assertEquals("1 minute", GauntletRules.warningText(60 * 20));
 		assertEquals("30 seconds", GauntletRules.warningText(30 * 20));
 	}
+
+	@Test
+	void timeAttackScoresByDifficulty() {
+		assertEquals(1, GauntletRules.points(TaskDifficulty.SIMPLE));
+		assertEquals(1, GauntletRules.points(TaskDifficulty.EASY));
+		assertEquals(2, GauntletRules.points(TaskDifficulty.MEDIUM));
+		assertEquals(3, GauntletRules.points(TaskDifficulty.HARD));
+	}
+
+	@Test
+	void timeAttackStartsEasyAndProgressiveGoesBySlot() {
+		for (int slot = 0; slot < 3; slot++) {
+			assertEquals(DifficultyMix.WARM_UP, GauntletRules.timeAttackMix(slot, MatchDifficulty.HARD));
+		}
+		assertEquals(MatchDifficulty.HARD.mix(), GauntletRules.timeAttackMix(3, MatchDifficulty.HARD));
+		assertEquals(MatchDifficulty.EASY.mix(), GauntletRules.timeAttackMix(3, MatchDifficulty.PROGRESSIVE));
+		assertEquals(MatchDifficulty.MEDIUM.mix(), GauntletRules.timeAttackMix(8, MatchDifficulty.PROGRESSIVE));
+		assertEquals(MatchDifficulty.HARD.mix(), GauntletRules.timeAttackMix(15, MatchDifficulty.PROGRESSIVE));
+		assertEquals(MatchDifficulty.MEDIUM, GauntletRules.phase(40, MatchDifficulty.MEDIUM));
+	}
+
+	@Test
+	void timeAttackKeepsNightTasksAfterTheStart() {
+		assertFalse(GauntletRules.allowedFrom("kill-zombie", TaskDifficulty.EASY, 5, GauntletRules.TIME_ATTACK_LATE_FROM));
+		assertTrue(GauntletRules.allowedFrom("kill-zombie", TaskDifficulty.EASY, 6, GauntletRules.TIME_ATTACK_LATE_FROM));
+		assertFalse(GauntletRules.allowedFrom("hit-player", TaskDifficulty.SIMPLE, 30, GauntletRules.TIME_ATTACK_LATE_FROM));
+	}
 }

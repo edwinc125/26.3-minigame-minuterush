@@ -22,7 +22,53 @@ public final class GauntletRules {
 	/** The client shows at most this many sidebar lines. */
 	static final int MAX_SIDEBAR_LINES = 15;
 
+	/** Time Attack: the list starts this long and grows by {@link #TIME_ATTACK_GROW_BY} once anyone gets within
+	 * {@link #TIME_ATTACK_GROW_WITHIN} tasks of its end. */
+	static final int TIME_ATTACK_START_TASKS = 20;
+	static final int TIME_ATTACK_GROW_BY = 10;
+	static final int TIME_ATTACK_GROW_WITHIN = 5;
+	/** Time Attack's easy start is a little longer, since nobody has to finish the list. */
+	static final int TIME_ATTACK_EASY_START_TASKS = 3;
+	/** Time-sensitive tasks (night, mobs) only from this slot in Time Attack. */
+	static final int TIME_ATTACK_LATE_FROM = 6;
+	/** In Time Attack a player can skip their task (for no points) once they have been on it this long. */
+	static final int TIME_ATTACK_SKIP_AFTER_TICKS = 20 * 20;
+	/** Comeback help in Time Attack: players this many points behind the leader get Speed and Haste. */
+	static final int TIME_ATTACK_COMEBACK_GAP = 5;
+	/** Progressive Time Attack: Easy mix up to this slot, Medium up to {@link #PROGRESSIVE_HARD_FROM}, then Hard. */
+	static final int PROGRESSIVE_MEDIUM_FROM = 8;
+	static final int PROGRESSIVE_HARD_FROM = 15;
+
 	private GauntletRules() {}
+
+	/** Time Attack points for a task: Simple and Easy 1, Medium 2, Hard 3. */
+	static int points(TaskDifficulty difficulty) {
+		return switch (difficulty) {
+			case SIMPLE, EASY -> 1;
+			case MEDIUM -> 2;
+			case HARD -> 3;
+		};
+	}
+
+	/**
+	 * The mix for Time Attack slot {@code slot}: Simple or Easy for the easy start, then the match difficulty's mix.
+	 * Progressive goes by slot, so each player's tasks get harder the further they get.
+	 */
+	static DifficultyMix timeAttackMix(int slot, MatchDifficulty difficulty) {
+		if (slot < TIME_ATTACK_EASY_START_TASKS) {
+			return DifficultyMix.WARM_UP;
+		}
+		return phase(slot, difficulty).mix();
+	}
+
+	/** The difficulty Time Attack slot {@code slot} plays at: the match difficulty, or progressive's phase there. */
+	static MatchDifficulty phase(int slot, MatchDifficulty difficulty) {
+		if (difficulty != MatchDifficulty.PROGRESSIVE) {
+			return difficulty;
+		}
+		return slot < PROGRESSIVE_MEDIUM_FROM ? MatchDifficulty.EASY
+			: slot < PROGRESSIVE_HARD_FROM ? MatchDifficulty.MEDIUM : MatchDifficulty.HARD;
+	}
 
 	/** The mix for list slot {@code slot} (from 0): the easy start, then the match difficulty's own mix. */
 	static DifficultyMix mix(int slot, MatchDifficulty difficulty) {
@@ -48,11 +94,16 @@ public final class GauntletRules {
 	 * only in the later part of the list, so there's time for night to fall, and only when Easy or Medium.
 	 */
 	static boolean allowedAt(String id, TaskDifficulty difficulty, int slot, int count) {
+		return allowedFrom(id, difficulty, slot, lateFrom(count));
+	}
+
+	/** As {@link #allowedAt}, with time-sensitive tasks allowed from slot {@code lateFrom}. */
+	static boolean allowedFrom(String id, TaskDifficulty difficulty, int slot, int lateFrom) {
 		if (TaskFactory.isPlayerTask(id)) {
 			return false;
 		}
 		if (timeSensitive(id)) {
-			return slot >= lateFrom(count) && difficulty != TaskDifficulty.HARD;
+			return slot >= lateFrom && difficulty != TaskDifficulty.HARD;
 		}
 		return true;
 	}

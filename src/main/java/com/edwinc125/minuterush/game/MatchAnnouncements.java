@@ -31,6 +31,17 @@ final class MatchAnnouncements {
 				setting("Time limit", Component.literal(config.gauntletMinutes() + " minutes")
 					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)));
 		}
+		if (config.mode() == com.edwinc125.minuterush.config.GameMode.TIME_ATTACK) {
+			return List.of(
+				setting("Time Attack", Component.literal("Match settings").withStyle(ChatFormatting.WHITE)),
+				setting("Difficulty", difficultyValue(config.difficulty())),
+				setting("PvP", onOff(config.pvp())),
+				setting("Time limit", Component.literal(config.timeAttackMinutes() + " minutes")
+					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)),
+				setting("Scoring", Component.literal("Easy 1  Medium 2  Hard 3")
+					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)),
+				setting("Comeback help", onOff(config.comeback())));
+		}
 		return List.of(
 			setting("Minute Rush", Component.literal("Match settings").withStyle(ChatFormatting.WHITE)),
 			setting("Difficulty", difficultyValue(config.difficulty())),

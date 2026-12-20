@@ -240,6 +240,10 @@ public final class MinuteRushGame {
 		config = config.withGauntletTasks(tasks);
 	}
 
+	public void setTimeAttackMinutes(int minutes) {
+		config = config.withTimeAttackMinutes(minutes);
+	}
+
 	public void setGauntletMinutes(int minutes) {
 		config = config.withGauntletMinutes(minutes);
 	}
@@ -255,7 +259,7 @@ public final class MinuteRushGame {
 		}
 		List<Component> pages = taskListPages(player);
 		if (pages != null) {
-			com.edwinc125.minuterush.command.ConfigBook.openPages(player, "Gauntlet tasks", pages);
+			com.edwinc125.minuterush.command.ConfigBook.openPages(player, taskListTitle(), pages);
 		}
 		return true;
 	}
@@ -275,8 +279,14 @@ public final class MinuteRushGame {
 		return run.bookPages(player.getUUID());
 	}
 
+	/** The task list book's title for the mode being played. */
+	public String taskListTitle() {
+		return run != null && run.timeAttack() ? "Time Attack tasks" : "Gauntlet tasks";
+	}
+
+	/** Gauntlet or Time Attack: players work through a list at their own pace, run by {@link GauntletRun}. */
 	private boolean isGauntlet() {
-		return config.mode() == com.edwinc125.minuterush.config.GameMode.GAUNTLET;
+		return config.isRunMode();
 	}
 
 	public MinuteRushConfig config() {
@@ -796,7 +806,7 @@ public final class MinuteRushGame {
 	/** {@code /skiptask}: in Gauntlet, moves the player's current task to the end of their list. */
 	public String skipTask(ServerPlayer player) {
 		if (state != MatchState.RUN_ACTIVE || run == null) {
-			return "You can only skip a task during a Gauntlet.";
+			return "You can only skip a task during a Gauntlet or Time Attack.";
 		}
 		if (!isParticipant(player)) {
 			return "Only players in the current match can skip a task.";
@@ -1307,7 +1317,8 @@ public final class MinuteRushGame {
 				(float) ticksRemaining / (config.roundDurationSeconds() * 20.0f))));
 		} else if (state == MatchState.COUNTDOWN || state == MatchState.PRE_GAME_COUNTDOWN) {
 			bossbar.setName(isGauntlet()
-				? Component.literal("The Gauntlet starts in ").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)
+				? Component.literal(config.mode() == com.edwinc125.minuterush.config.GameMode.TIME_ATTACK
+						? "Time Attack starts in " : "The Gauntlet starts in ").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)
 					.append(Component.literal(Math.max(1, (countdownTicks + 19) / 20) + "s")
 						.withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD))
 				: nextRoundName(doubleAhead, Math.max(1, (countdownTicks + 19) / 20), flash));
@@ -1541,7 +1552,8 @@ public final class MinuteRushGame {
 	/** Picks the Gauntlet list now that everyone is in the arena, and hands out the first tasks. */
 	private void startRun() {
 		java.util.Collection<ServerPlayer> players = activePlayers();
-		int seconds = GauntletRules.secondsPerTask(config.gauntletMinutes(), config.gauntletTasks());
+		int seconds = config.mode() == com.edwinc125.minuterush.config.GameMode.TIME_ATTACK ? 90
+			: GauntletRules.secondsPerTask(config.gauntletMinutes(), config.gauntletTasks());
 		run = GauntletRun.create(runHost, server.overworld(), random, config,
 			id -> arena.taskAvailable(id) && arena.taskPossibleForRun(id, players, seconds)
 				&& !(id.startsWith(com.edwinc125.minuterush.task.TriviaCatalog.QUESTION_PREFIX)
@@ -1597,6 +1609,12 @@ public final class MinuteRushGame {
 			headline = Component.literal("Time's up! Nobody finished a task.").withStyle(ChatFormatting.GOLD,
 				ChatFormatting.BOLD);
 			title("Time's up!", "Nobody finished a task");
+		} else if (run.timeAttack()) {
+			String who = WinnerNames.join(names) + " " + WinnerNames.verb(names);
+			int points = run.points(result.winners().get(0));
+			headline = Component.literal("Time's up! " + who + " Time Attack with " + points
+				+ (points == 1 ? " point!" : " points!")).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+			title(who + " Time Attack!", "Returning to lobby in " + matchEndSeconds + "s");
 		} else {
 			String who = WinnerNames.join(names) + " " + WinnerNames.verb(names);
 			String how = result.timeUp()

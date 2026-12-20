@@ -108,4 +108,41 @@ class GauntletProgressTest {
 		assertTrue(progress.finished(a));
 		assertEquals(40, progress.lastCompletionTick(a));
 	}
+
+	@Test
+	void timeAttackRanksByPointsThenWhoGotThereFirst() {
+		GauntletProgress progress = new GauntletProgress(5);
+		progress.join(a, 0);
+		progress.join(b, 0);
+		progress.complete(a, 0, 10, 1);
+		progress.complete(a, 1, 20, 1);
+		progress.complete(b, 0, 30, 3);
+		assertEquals(List.of(b, a), progress.ranking());
+		assertEquals(List.of(b), progress.leaders());
+		progress.complete(a, 2, 40, 1);
+		assertEquals(3, progress.points(a));
+		// Level on points: b got there first.
+		assertEquals(List.of(b, a), progress.ranking());
+		assertEquals(1, progress.place(b));
+		assertEquals(2, progress.place(a));
+	}
+
+	@Test
+	void timeAttackSkipsDropTasksAndTheListGrows() {
+		GauntletProgress progress = new GauntletProgress(2);
+		progress.join(a, 0);
+		assertTrue(progress.drop(a, 5));
+		assertTrue(progress.hasDropped(a, 0));
+		assertEquals(1, progress.current(a));
+		assertEquals(1, progress.passed(a));
+		assertEquals(0, progress.done(a));
+		assertFalse(progress.drop(a, 6));
+		progress.extend(4);
+		assertEquals(4, progress.taskCount());
+		assertEquals(List.of(1, 2, 3), progress.remaining(a));
+		progress.join(b, 10);
+		assertEquals(List.of(0, 1, 2, 3), progress.remaining(b));
+		assertTrue(progress.drop(a, 11));
+		assertEquals(2, progress.current(a));
+	}
 }

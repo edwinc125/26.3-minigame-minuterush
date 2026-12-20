@@ -77,7 +77,7 @@ public final class MinuteRushCommands {
 							GameMode mode = GameMode.parse(id);
 							if (mode == null) {
 								context.getSource().sendFailure(Component.literal("Unknown game mode \"" + id
-									+ "\". Use minute-rush or gauntlet."));
+									+ "\". Use minute-rush, gauntlet or time-attack."));
 								return 0;
 							}
 							return change(context.getSource(), gameSupplier, book, "the game mode", mode.displayName(),
@@ -104,6 +104,17 @@ public final class MinuteRushCommands {
 					.then(withBook(Commands.argument("minutes", IntegerArgumentType.integer(1)),
 						(context, book) -> {
 							int minutes = IntegerArgumentType.getInteger(context, "minutes");
+							MinuteRushGame current = gameSupplier.get();
+							if (current != null && current.config().mode() == GameMode.TIME_ATTACK) {
+								if (minutes < MinuteRushConfig.MIN_TIME_ATTACK_MINUTES
+										|| minutes > MinuteRushConfig.MAX_TIME_ATTACK_MINUTES) {
+									return refuse(context.getSource(), book, "A Time Attack lasts "
+										+ MinuteRushConfig.MIN_TIME_ATTACK_MINUTES + " to "
+										+ MinuteRushConfig.MAX_TIME_ATTACK_MINUTES + " minutes.");
+								}
+								return change(context.getSource(), gameSupplier, book, "the Time Attack time limit",
+									minutes + " minutes", game -> game.setTimeAttackMinutes(minutes));
+							}
 							if (minutes > MinuteRushConfig.MAX_GAUNTLET_MINUTES) {
 								return refuse(context.getSource(), book, "The time limit can be at most "
 									+ MinuteRushConfig.MAX_GAUNTLET_MINUTES + " minutes.");
@@ -261,10 +272,10 @@ public final class MinuteRushCommands {
 		}
 		java.util.List<Component> pages = game.taskListPages(source.getPlayer());
 		if (pages == null) {
-			source.sendFailure(Component.literal("There is no Gauntlet task list to show right now."));
+			source.sendFailure(Component.literal("There is no task list to show right now: it is there during a Gauntlet or Time Attack."));
 			return 0;
 		}
-		ConfigBook.openPages(source.getPlayer(), "Gauntlet tasks", pages);
+		ConfigBook.openPages(source.getPlayer(), game.taskListTitle(), pages);
 		return 1;
 	}
 

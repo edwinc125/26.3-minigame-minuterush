@@ -22,8 +22,8 @@ public final class ScoreboardDisplay {
 
 	public static void refresh(MinecraftServer server, MinuteRushGame game) {
 		ServerScoreboard scoreboard = server.getScoreboard();
-		if (game.config().mode() == com.edwinc125.minuterush.config.GameMode.GAUNTLET && !game.isLobby()) {
-			// Each player has their own sidebar in a Gauntlet (see PersonalSidebar).
+		if (game.config().isRunMode() && !game.isLobby()) {
+			// Each player has their own sidebar in a Gauntlet or Time Attack (see PersonalSidebar).
 			clear(server);
 			return;
 		}
