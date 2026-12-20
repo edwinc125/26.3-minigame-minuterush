@@ -12,11 +12,18 @@ final class WordPuzzles {
 	static final List<String> SHORT = List.of("stick", "chest", "torch", "bread", "apple", "arrow", "sword",
 		"skull", "golem", "witch", "slime", "blaze", "ghast", "piston", "lever", "anvil", "bucket", "carrot",
 		"cactus", "beacon", "melon", "steak", "flint", "magma", "zombie", "spider", "parrot", "turtle", "camel",
-		"sheep", "horse", "llama", "panda", "honey", "trident");
+		"sheep", "horse", "llama", "panda", "honey", "trident", "saddle", "shears", "cookie", "potato", "bamboo",
+		"coral", "glass", "brick", "quartz", "copper", "string", "wheat", "sugar", "paper", "frog", "goat", "wolf",
+		"squid", "salmon", "rabbit", "ocelot", "allay", "warden", "breeze", "evoker", "hoglin", "shield", "clock",
+		"barrel", "hopper", "cobweb", "gravel", "basalt", "ladder", "mace", "wither", "kelp", "lapis");
 	static final List<String> LONG = List.of("pickaxe", "furnace", "diamond", "emerald", "creeper", "skeleton",
 		"enderman", "obsidian", "redstone", "bookshelf", "crossbow", "netherite", "villager", "lantern", "compass",
 		"cauldron", "beehive", "scaffolding", "elytra", "phantom", "pumpkin", "spyglass", "dropper", "observer",
-		"campfire", "minecart", "shulker", "piglin", "axolotl", "stronghold");
+		"campfire", "minecart", "shulker", "piglin", "axolotl", "stronghold", "sniffer", "strider", "lectern",
+		"crafter", "armadillo", "leather", "feather", "beetroot", "jukebox", "dispenser", "composter", "grindstone",
+		"stonecutter", "trapdoor", "mooshroom", "guardian", "pillager", "ravager", "vindicator", "endermite",
+		"silverfish", "bedrock", "glowstone", "prismarine", "sandstone", "terracotta", "deepslate", "amethyst",
+		"nautilus", "spawner", "mangrove", "lodestone");
 
 	static List<TaskFactory.Selection> generate(Random random) {
 		List<TaskFactory.Selection> tasks = new ArrayList<>();
