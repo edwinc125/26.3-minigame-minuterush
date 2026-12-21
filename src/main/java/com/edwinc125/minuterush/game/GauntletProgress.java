@@ -92,6 +92,14 @@ public final class GauntletProgress {
 		return current >= 0 && complete(player, current, now, 1);
 	}
 
+	/** Adds points (a bonus, or a cost when negative); the score never goes below 0. */
+	public void addPoints(UUID player, int points) {
+		Run run = runs.get(player);
+		if (run != null) {
+			run.points = Math.max(0, run.points + points);
+		}
+	}
+
 	/** Points scored: tasks done in a Gauntlet, the tasks' worth in Time Attack. */
 	public int points(UUID player) {
 		Run run = runs.get(player);

@@ -31,8 +31,8 @@ public final class GauntletRules {
 	static final int TIME_ATTACK_EASY_START_TASKS = 3;
 	/** Time-sensitive tasks (night, mobs) only from this slot in Time Attack. */
 	static final int TIME_ATTACK_LATE_FROM = 6;
-	/** In Time Attack a player can skip their task (for no points) once they have been on it this long. */
-	static final int TIME_ATTACK_SKIP_AFTER_TICKS = 20 * 20;
+	/** Skips in a row from which each one costs a point (the 4th onward). */
+	static final int SKIP_COST_FROM = 3;
 	/** Comeback help in Time Attack: players this many points behind the leader get Speed and Haste. */
 	static final int TIME_ATTACK_COMEBACK_GAP = 5;
 	/** Progressive Time Attack: Easy mix up to this slot, Medium up to {@link #PROGRESSIVE_HARD_FROM}, then Hard. */
@@ -48,6 +48,30 @@ public final class GauntletRules {
 			case MEDIUM -> List.of(DifficultyMix.Tier.MEDIUM, DifficultyMix.Tier.SIMPLE_OR_EASY);
 			case SIMPLE_OR_EASY -> List.of(DifficultyMix.Tier.SIMPLE_OR_EASY);
 		};
+	}
+
+	/**
+	 * Time Attack: how long a player must be on a task before skipping it. Simple and Easy 20 s, Medium 30 s, Hard 40 s,
+	 * plus 20 s for the 2nd and 3rd skip in a row and 40 s from the 4th. {@code inARow} = skips in a row before this one.
+	 */
+	static int timeAttackSkipTicks(TaskDifficulty difficulty, int inARow) {
+		int base = switch (difficulty) {
+			case SIMPLE, EASY -> 20;
+			case MEDIUM -> 30;
+			case HARD -> 40;
+		};
+		int extra = inARow <= 0 ? 0 : inARow < SKIP_COST_FROM ? 20 : 40;
+		return (base + extra) * 20;
+	}
+
+	/** Time Attack: the points a skip costs, 1 from the 4th skip in a row, else 0. */
+	static int skipCost(int inARow) {
+		return inARow >= SKIP_COST_FROM ? 1 : 0;
+	}
+
+	/** Time Attack Hard streak bonus: the 2nd Hard task in a streak +1, the 3rd and later +2. */
+	static int streakBonus(int streak) {
+		return streak >= 3 ? 2 : streak == 2 ? 1 : 0;
 	}
 
 	/** Time Attack points for a task: Simple and Easy 1, Medium 2, Hard 3. */
