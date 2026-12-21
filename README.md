@@ -1,9 +1,10 @@
 # Minute Rush
 
-Minute Rush is a Fabric 26.3 minigame with two game modes, picked in the settings book:
+Minute Rush is a Fabric 26.3 minigame with three game modes, picked in the settings book:
 
 - **Minute Rush** (the default): everyone receives the same randomly selected task, and the first player to complete it wins the round. The first player to reach 10 round wins takes the match. A round times out after 60 seconds and immediately starts a new task.
 - **Gauntlet**: everyone gets the same list of 10 tasks and works through it in order, at their own pace. The first player to finish every task wins. See [Gauntlet](#gauntlet) below.
+- **Time Attack**: everyone works through the same endless list for 15 minutes, scoring 1, 2 or 3 points per task by difficulty. Most points wins. See [Time Attack](#time-attack) below.
 
 ## Running
 
@@ -16,9 +17,9 @@ Anyone can use:
 - `/minute-rush config` - open the settings book (the book in the first lobby hotbar slot does the same): difficulty, PvP, points to win, time per round, and bonuses (comeback help and double point rounds)
 - `/minute-rush config mode <minute-rush|gauntlet>` - set the game mode
 - `/minute-rush config tasks <5-15>` - set how many tasks a Gauntlet has
-- `/minute-rush config time-limit <minutes>` - set the Gauntlet time limit (up to 120)
+- `/minute-rush config time-limit <minutes>` - set the Gauntlet time limit (up to 120), or the Time Attack one (5 to 60) when the mode is Time Attack
 - `/minute-rush config layout <in-order|any-order>` - Gauntlet tasks one at a time, or all at once in any order
-- `/minute-rush tasks` - during a Gauntlet, open your task list as a book (ticks for done tasks, crosses for the rest)
+- `/minute-rush tasks` - during a Gauntlet or Time Attack, open your task list as a book (ticks for done tasks, crosses for the rest)
 - `/minute-rush config score <value>` - set the points needed to win
 - `/minute-rush config duration <seconds>` - set the time per round
 - `/minute-rush config difficulty <easy|medium|hard|progressive>` - set the match difficulty
@@ -28,7 +29,7 @@ Anyone can use:
 - `/minute-rush status` - inspect match state
 - `/minute-rush reset` - vote to reset the match; all connected match participants must agree. Operators reset immediately
 - `/voteskip [task]` - vote to skip the current round (in Gauntlet: vote to replace your current task for everyone, or task number `task` in any order)
-- `/skiptask` - in Gauntlet, move your current task to the end of your list (after 2 minutes on it)
+- `/skiptask` - in Gauntlet, move your current task to the end of your list (after 2 minutes on it); in Time Attack, move on to the next task for no points (after 20 seconds on it)
 
 Settings changes are announced to everyone. Settings are locked for everyone, operators included, while a match is running; the book still opens to show them. Clicking a setting in the book plays a ding (a low note if the change was refused).
 At match initialization, everyone is also told the selected difficulty, PvP setting, points target and round duration, and while the arena is prepared each setting is shown in the title in turn. In progressive mode, the title and chat show EASY MODE (green) when the arena is ready, then MEDIUM MODE (yellow) and HARD MODE (red) in the break before the first round of each new phase.
@@ -107,6 +108,18 @@ Set the mode with the heading of the settings book or `/minute-rush config mode 
 - **Winning.** The first player to finish every task wins (players finishing on the same tick share the win). If the time limit runs out first, whoever has done the most tasks wins, ties going to whoever got there first. Warnings come at 10, 5 and 1 minutes and 30 seconds left. The final standings, with each player's time, stay up for 15 seconds before everyone returns to the lobby.
 
 Disconnected players keep their progress and pick up where they left off when they rejoin. `/minute-rush solo-start` in Gauntlet mode gives a timed solo run.
+
+## Time Attack
+
+Set the mode with `/minute-rush config mode time-attack` or the settings book. Its settings are difficulty, PvP, the time limit (default 15 minutes, 5 to 60) and comeback help.
+
+- **The list.** Everyone gets the same list, worked through in order at their own pace, like an in-order Gauntlet. It starts with 20 tasks and grows by 10 whenever anyone gets within 5 of its end, so nobody runs out. The first 3 tasks are Simple or Easy. After that the match difficulty's mix applies; progressive goes by position in the list (Easy mix up to task 8, Medium up to task 15, then Hard), so tasks get harder the further you get. Mobs stay on Easy until the first player finishes 3 tasks, and in progressive step up to Normal and Hard as the furthest player reaches those parts of the list. Player tasks are left out, and night or mob tasks only appear from task 7, and only when Easy or Medium.
+- **Scoring.** Simple and Easy tasks are worth 1 point, Medium 2 and Hard 3. Everyone sees "Alex has finished task 7! +2 (12 points)". There are no double points.
+- **Stuck?** After 20 seconds on a task, `/skiptask` (or [Skip task] in chat, or [skip] in the book) moves you on to the next task. The skipped task scores nothing and doesn't come back. There's no vote to replace in Time Attack.
+- **Screen.** Your sidebar shows your points, the time left, your task with what it's worth (`Task 7 (+2):`), then the live standings (`1. Alex 12 pts`). The bossbar shows your task and the clock, and `/minute-rush tasks` lists the tasks you've reached, with what each scored.
+- **Comeback help.** With comeback help on, players 5 or more points behind the leader get Speed and Haste until they're back within 4.
+- **Deaths.** Lenient keep-inventory, as in the other modes.
+- **Winning.** When time runs out, the most points wins, ties going to whoever reached that score first. The final standings, with each player's tasks done, stay up for 15 seconds.
 
 ## Scoring extras
 

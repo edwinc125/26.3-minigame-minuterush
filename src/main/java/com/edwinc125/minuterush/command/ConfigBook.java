@@ -48,6 +48,7 @@ public final class ConfigBook {
 
 	static final int[] TASK_OPTIONS = {5, 8, 10, 12, 15};
 	static final int[] MINUTE_OPTIONS = {15, 20, 30, 45, 60};
+	static final int[] TIME_ATTACK_MINUTE_OPTIONS = {5, 10, 15, 20, 30};
 
 	private static final int MODE_PAGE = 2;
 	private static final int DIFFICULTY_PAGE = 3;
@@ -58,6 +59,7 @@ public final class ConfigBook {
 	private static final int TASKS_PAGE = 8;
 	private static final int TIME_LIMIT_PAGE = 9;
 	private static final int LAYOUT_PAGE = 10;
+	private static final int COMEBACK_PAGE = 11;
 
 	private ConfigBook() {}
 
@@ -100,7 +102,8 @@ public final class ConfigBook {
 	static List<Component> pages(MinuteRushConfig config, boolean locked) {
 		return List.of(overview(config, locked), modePage(config, locked), difficultyPage(config, locked),
 			pvpPage(config, locked), pointsPage(config, locked), timePage(config, locked), bonusesPage(config, locked),
-			tasksPage(config, locked), timeLimitPage(config, locked), layoutPage(config, locked));
+			tasksPage(config, locked), timeLimitPage(config, locked), layoutPage(config, locked),
+			comebackPage(config, locked));
 	}
 
 	/**
@@ -120,6 +123,13 @@ public final class ConfigBook {
 				.append(summary("Tasks", String.valueOf(config.gauntletTasks()), TASKS_PAGE))
 				.append(summary("Layout", config.gauntletAnyOrder() ? "Any order" : "In order", LAYOUT_PAGE))
 				.append(summary("Time limit", config.gauntletMinutes() + " min", TIME_LIMIT_PAGE));
+		} else if (config.mode() == GameMode.TIME_ATTACK) {
+			page.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
+				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
+				.append(summary("Time limit", config.timeAttackMinutes() + " min", TIME_LIMIT_PAGE))
+				.append(summary("Comeback help", config.comeback() ? "On" : "Off", COMEBACK_PAGE))
+				.append(Component.literal("Scoring:\n").append(Component.literal(" Easy 1, Medium 2, Hard 3\n")
+					.withStyle(ChatFormatting.DARK_GRAY)));
 		} else {
 			page.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
 				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
@@ -150,6 +160,9 @@ public final class ConfigBook {
 			.append(option(GameMode.GAUNTLET.displayName(), config.mode() == GameMode.GAUNTLET, locked,
 				"mode " + GameMode.GAUNTLET.id(), "Everyone gets the same list of tasks, done in order at their own"
 					+ " pace. First to finish them all wins."))
+			.append(option(GameMode.TIME_ATTACK.displayName(), config.mode() == GameMode.TIME_ATTACK, locked,
+				"mode " + GameMode.TIME_ATTACK.id(), "Do as many tasks as you can before time runs out. Easy tasks"
+					+ " score 1 point, Medium 2, Hard 3. Most points wins."))
 			.append(footer());
 	}
 
@@ -179,6 +192,9 @@ public final class ConfigBook {
 	}
 
 	private static Component timeLimitPage(MinuteRushConfig config, boolean locked) {
+		if (config.mode() == GameMode.TIME_ATTACK) {
+			return timeAttackLimitPage(config, locked);
+		}
 		MutableComponent page = heading("Time limit");
 		for (int minutes : MINUTE_OPTIONS) {
 			page.append(option(minutes + " min", minutes == config.gauntletMinutes(), locked, "time-limit " + minutes,
@@ -191,6 +207,32 @@ public final class ConfigBook {
 		page.append(customOption(locked, "Time limit", "Minutes", config.gauntletMinutes(), "time-limit",
 			"How long the Gauntlet lasts, in minutes (up to " + MinuteRushConfig.MAX_GAUNTLET_MINUTES + ")."));
 		return page.append(footer());
+	}
+
+	private static Component timeAttackLimitPage(MinuteRushConfig config, boolean locked) {
+		MutableComponent page = heading("Time limit");
+		for (int minutes : TIME_ATTACK_MINUTE_OPTIONS) {
+			page.append(option(minutes + " min", minutes == config.timeAttackMinutes(), locked,
+				"time-limit " + minutes, "Time Attack lasts " + minutes + " minutes. Most points wins."));
+		}
+		boolean custom = java.util.Arrays.stream(TIME_ATTACK_MINUTE_OPTIONS)
+			.noneMatch(minutes -> minutes == config.timeAttackMinutes());
+		if (custom) {
+			page.append(option(config.timeAttackMinutes() + " min (custom)", true, locked, null, null));
+		}
+		page.append(customOption(locked, "Time limit", "Minutes", config.timeAttackMinutes(), "time-limit",
+			"How long Time Attack lasts, in minutes (" + MinuteRushConfig.MIN_TIME_ATTACK_MINUTES + " to "
+				+ MinuteRushConfig.MAX_TIME_ATTACK_MINUTES + ")."));
+		return page.append(footer());
+	}
+
+	/** Time Attack's comeback help; it has no double points, so it doesn't share the Bonuses page. */
+	private static Component comebackPage(MinuteRushConfig config, boolean locked) {
+		return heading("Comeback help")
+			.append(option("On", config.comeback(), locked, "comeback on",
+				"Players 5+ points behind the leader get Speed and Haste until they catch up."))
+			.append(option("Off", !config.comeback(), locked, "comeback off", "No help for players who fall behind."))
+			.append(footer());
 	}
 
 	private static Component summary(String label, String value, int page) {

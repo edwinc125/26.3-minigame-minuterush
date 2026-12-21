@@ -30,7 +30,8 @@ import net.minecraft.world.BossEvent;
 /**
  * One Gauntlet match (discussion #49): everyone gets the same list of tasks and works through it in order, at their own
  * pace. The first player to finish every task wins; when the time limit runs out, whoever has done the most (reaching
- * that count first) wins. {@link MinuteRushGame} runs the arena, the countdown and the match end, and hands the active
+ * that count first) wins. Time Attack runs here too: the same in-order list, but it keeps growing, tasks score 1, 2 or
+ * 3 points by difficulty, a stuck player can skip a task for no points, and the most points when time runs out wins. {@link MinuteRushGame} runs the arena, the countdown and the match end, and hands the active
  * part of the match to this class.
  */
 final class GauntletRun {
@@ -70,6 +71,13 @@ final class GauntletRun {
 	private final Map<UUID, Set<Integer>> begun = new HashMap<>();
 	/** All tasks shown at once, done in any order; false: one at a time, in order. */
 	private final boolean anyOrder;
+	/** Time Attack rather than a Gauntlet. */
+	private final boolean timeAttack;
+	/** Time Attack: no more tasks could be found, so the list stopped growing. */
+	private boolean growFailed;
+	/** Players getting comeback help (Time Attack). */
+	private final Set<UUID> comebackGiven = new HashSet<>();
+	private net.minecraft.world.Difficulty gameDifficulty = net.minecraft.world.Difficulty.EASY;
 	private final long limitTicks;
 	private long startTick;
 	private int warningsGiven;
@@ -87,8 +95,9 @@ final class GauntletRun {
 		this.tasks = new ArrayList<>(tasks);
 		this.picker = picker;
 		this.progress = new GauntletProgress(tasks.size());
-		this.limitTicks = config.gauntletMinutes() * 60L * 20L;
-		this.anyOrder = config.gauntletAnyOrder();
+		this.limitTicks = config.runMinutes() * 60L * 20L;
+		this.timeAttack = config.mode() == com.edwinc125.minuterush.config.GameMode.TIME_ATTACK;
+		this.anyOrder = !timeAttack && config.gauntletAnyOrder();
 	}
 
 	/**
@@ -97,15 +106,19 @@ final class GauntletRun {
 	 */
 	static GauntletRun create(Host host, ServerLevel level, Random random, MinuteRushConfig config,
 			Predicate<String> possible) {
-		int count = config.gauntletTasks();
+		boolean timeAttack = config.mode() == com.edwinc125.minuterush.config.GameMode.TIME_ATTACK;
+		int count = timeAttack ? GauntletRules.TIME_ATTACK_START_TASKS : config.gauntletTasks();
 		MatchDifficulty difficulty = config.effectiveDifficulty();
 		Picker picker = (slot, avoid) -> {
 			Predicate<TaskFactory.Selection> fits = selection -> !avoid.contains(selection.id())
 				&& possible.test(selection.id())
-				&& GauntletRules.allowedAt(selection.id(), selection.difficulty(), slot, count);
+				&& (timeAttack
+					? GauntletRules.allowedFrom(selection.id(), selection.difficulty(), slot,
+						GauntletRules.TIME_ATTACK_LATE_FROM)
+					: GauntletRules.allowedAt(selection.id(), selection.difficulty(), slot, count));
 			try {
 				return TaskFactory.nextMatching(level, random, Set.of(), avoid, false, fits,
-					GauntletRules.mix(slot, difficulty));
+					timeAttack ? GauntletRules.timeAttackMix(slot, difficulty) : GauntletRules.mix(slot, difficulty));
 			} catch (IllegalArgumentException empty) {
 				// Nothing fits the slot's rules: take any task that is possible and not already in the list.
 				return TaskFactory.nextMatching(level, random, Set.of(), avoid, false,
@@ -130,6 +143,33 @@ final class GauntletRun {
 		return anyOrder;
 	}
 
+	boolean timeAttack() {
+		return timeAttack;
+	}
+
+	/** What a task is worth: 1 in a Gauntlet, 1, 2 or 3 by difficulty in Time Attack. */
+	private int points(int task) {
+		return timeAttack ? GauntletRules.points(tasks.get(task).difficulty()) : 1;
+	}
+
+	private int easyStart() {
+		return timeAttack ? GauntletRules.TIME_ATTACK_EASY_START_TASKS : GauntletRules.EASY_START_TASKS;
+	}
+
+	private String modeTitle() {
+		return timeAttack ? "TIME ATTACK" : "GAUNTLET";
+	}
+
+	/** "Task 4/10" in a Gauntlet; "Task 7" in Time Attack, whose list has no end. */
+	private String taskLabel(UUID player) {
+		return timeAttack ? "Task " + (progress.passed(player) + 1)
+			: "Task " + progress.position(player) + "/" + tasks.size();
+	}
+
+	private static String pointsText(int points) {
+		return points + (points == 1 ? " point" : " points");
+	}
+
 	int taskCount() {
 		return tasks.size();
 	}
@@ -140,10 +180,19 @@ final class GauntletRun {
 		for (UUID player : participants) {
 			progress.join(player, now);
 		}
-		host.broadcast(Component.literal("The Gauntlet has begun! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
-			.append(Component.literal("Finish all " + tasks.size() + " tasks" + (anyOrder ? ", in any order," : "")
-				+ " first to win. You have " + config.gauntletMinutes() + " minutes. ").withStyle(ChatFormatting.WHITE))
-			.append(taskListButton()));
+		if (timeAttack) {
+			host.broadcast(Component.literal("Time Attack has begun! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+				.append(Component.literal("Score as many points as you can in " + config.timeAttackMinutes()
+					+ " minutes: Simple and Easy tasks are worth 1, Medium 2 and Hard 3. Stuck? Skip a task after "
+					+ GauntletRules.TIME_ATTACK_SKIP_AFTER_TICKS / 20 + " seconds, for no points. ")
+					.withStyle(ChatFormatting.WHITE))
+				.append(taskListButton()));
+		} else {
+			host.broadcast(Component.literal("The Gauntlet has begun! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+				.append(Component.literal("Finish all " + tasks.size() + " tasks" + (anyOrder ? ", in any order," : "")
+					+ " first to win. You have " + config.gauntletMinutes() + " minutes. ").withStyle(ChatFormatting.WHITE))
+				.append(taskListButton()));
+		}
 		for (ServerPlayer player : host.activePlayers()) {
 			if (anyOrder) {
 				beginAll(player, true);
@@ -225,13 +274,15 @@ final class GauntletRun {
 					offerSkip(player, now);
 				}
 			}
-			if (progress.finished(id)) {
+			if (progress.finished(id) && !timeAttack) {
 				finishers.add(id);
 			}
 		}
 		if (!finishers.isEmpty()) {
 			return new Result(finishers, false);
 		}
+		growIfNeeded();
+		comebackHelp(now);
 		long left = ticksLeft(now);
 		warnTimeLeft(left);
 		if (left <= 0) {
@@ -249,20 +300,29 @@ final class GauntletRun {
 
 	private void complete(ServerPlayer player, int task, long now) {
 		UUID id = player.getUUID();
-		progress.complete(id, task, now);
+		int worth = points(task);
+		progress.complete(id, task, now, worth);
 		skipOffered.remove(id);
 		int done = progress.done(id);
-		host.broadcast(Component.literal(host.name(id) + " has finished task " + done + "/" + tasks.size() + "!")
-			.withStyle(ChatFormatting.AQUA));
+		if (timeAttack) {
+			host.broadcast(Component.literal(host.name(id) + " has finished task " + (task + 1) + "! ")
+				.withStyle(ChatFormatting.AQUA)
+				.append(Component.literal("+" + worth).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
+				.append(Component.literal(" (" + pointsText(progress.points(id)) + ")").withStyle(ChatFormatting.GRAY)));
+		} else {
+			host.broadcast(Component.literal(host.name(id) + " has finished task " + done + "/" + tasks.size() + "!")
+				.withStyle(ChatFormatting.AQUA));
+		}
 		host.sound(player, SoundEvents.PLAYER_LEVELUP, 1.0f, 1.2f);
 		for (ServerPlayer other : host.activePlayers()) {
 			if (other != player) {
 				host.sound(other, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.6f, 0.8f);
 			}
 		}
-		if (!warmUpOver && done >= GauntletRules.EASY_START_TASKS) {
-			endWarmUp();
+		if (!warmUpOver && done >= easyStart()) {
+			warmUpOver = true;
 		}
+		updateGameDifficulty();
 		if (anyOrder) {
 			if (!progress.finished(id)) {
 				host.title(player, Component.literal("Task done!").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
@@ -275,16 +335,92 @@ final class GauntletRun {
 		updatePresentation(now);
 	}
 
-	/** Once the first player has done the easy start, mobs move from Easy to the match difficulty. */
-	private void endWarmUp() {
-		warmUpOver = true;
-		net.minecraft.world.Difficulty game = difficulty.gameDifficulty();
+	/**
+	 * Once the first player has done the easy start, mobs move from Easy to the match difficulty. In a progressive Time
+	 * Attack they keep stepping up (Easy, Normal, Hard) as the furthest player reaches harder parts of the list.
+	 */
+	private void updateGameDifficulty() {
+		if (!warmUpOver) {
+			return;
+		}
+		MatchDifficulty phase = difficulty;
+		if (timeAttack) {
+			int furthest = 0;
+			for (UUID player : progress.players()) {
+				furthest = Math.max(furthest, progress.passed(player));
+			}
+			phase = GauntletRules.phase(furthest, difficulty);
+		}
+		net.minecraft.world.Difficulty game = phase.gameDifficulty();
+		if (game == null || game == gameDifficulty) {
+			return;
+		}
+		gameDifficulty = game;
 		host.setGameDifficulty(game);
-		if (game != net.minecraft.world.Difficulty.EASY) {
-			host.broadcast(Component.literal("The warm-up is over: mobs are now on ")
-				.withStyle(ChatFormatting.GRAY)
-				.append(MatchAnnouncements.modeTitle(difficulty))
-				.append(Component.literal(".").withStyle(ChatFormatting.GRAY)));
+		host.broadcast(Component.literal(difficulty == MatchDifficulty.PROGRESSIVE
+				? "Tasks are getting harder: mobs are now on " : "The warm-up is over: mobs are now on ")
+			.withStyle(ChatFormatting.GRAY)
+			.append(MatchAnnouncements.modeTitle(phase))
+			.append(Component.literal(".").withStyle(ChatFormatting.GRAY)));
+	}
+
+	/** Time Attack: adds tasks once anyone gets near the end of the list, so nobody runs out. */
+	private void growIfNeeded() {
+		if (!timeAttack || growFailed) {
+			return;
+		}
+		for (UUID player : progress.players()) {
+			if (progress.remaining(player).size() <= GauntletRules.TIME_ATTACK_GROW_WITHIN) {
+				grow();
+				return;
+			}
+		}
+	}
+
+	private void grow() {
+		Set<String> avoid = new HashSet<>();
+		for (TaskFactory.Selection selection : tasks) {
+			avoid.add(selection.id());
+		}
+		int target = tasks.size() + GauntletRules.TIME_ATTACK_GROW_BY;
+		try {
+			while (tasks.size() < target) {
+				TaskFactory.Selection selection = picker.pick(tasks.size(), avoid);
+				tasks.add(selection);
+				avoid.add(selection.id());
+			}
+		} catch (IllegalArgumentException noneLeft) {
+			growFailed = true;
+		}
+		progress.extend(tasks.size());
+	}
+
+	/**
+	 * Time Attack comeback help: players {@link GauntletRules#TIME_ATTACK_COMEBACK_GAP} or more points behind the leader
+	 * get Speed and Haste until they catch up. There are no double points in Time Attack.
+	 */
+	private void comebackHelp(long now) {
+		if (!timeAttack || !config.comeback() || now % 20 != 0) {
+			return;
+		}
+		List<UUID> leaders = progress.leaders();
+		int top = leaders.isEmpty() ? 0 : progress.points(leaders.get(0));
+		for (ServerPlayer player : host.activePlayers()) {
+			UUID id = player.getUUID();
+			if (top - progress.points(id) >= GauntletRules.TIME_ATTACK_COMEBACK_GAP) {
+				player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+					net.minecraft.world.effect.MobEffects.SPEED, 60, 0, true, false, true));
+				player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+					net.minecraft.world.effect.MobEffects.HASTE, 60, 0, true, false, true));
+				if (comebackGiven.add(id)) {
+					player.sendSystemMessage(Component.literal("Comeback help: you're " + (top - progress.points(id))
+						+ " points behind the leader, so you get Speed and Haste until you're within "
+						+ (GauntletRules.TIME_ATTACK_COMEBACK_GAP - 1) + ".").withStyle(ChatFormatting.LIGHT_PURPLE));
+				}
+			} else if (comebackGiven.remove(id)) {
+				player.sendSystemMessage(Component.literal("You've caught up: comeback help is off.")
+					.withStyle(ChatFormatting.GRAY));
+			}
 		}
 	}
 
@@ -298,17 +434,21 @@ final class GauntletRun {
 		TaskFactory.Selection selection = tasks.get(current);
 		selection.task().begin(player);
 		markBegun(id, current);
-		int position = progress.position(id);
-		player.sendSystemMessage(taskLine(position, selection));
-		Component title = Component.literal(first ? "GAUNTLET" : "Task " + position + "/" + tasks.size())
+		player.sendSystemMessage(taskLine(id, current));
+		Component title = Component.literal(first ? modeTitle() : taskLabel(id))
 			.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
-		host.title(player, title, Component.literal(selection.task().description())
-			.withStyle(MinuteRushGame.taskColor(selection.difficulty())));
+		MutableComponent subtitle = Component.literal(selection.task().description())
+			.withStyle(MinuteRushGame.taskColor(selection.difficulty()));
+		if (timeAttack) {
+			subtitle.append(Component.literal(" +" + points(current)).withStyle(ChatFormatting.GREEN));
+		}
+		host.title(player, title, subtitle);
 		host.sound(player, SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 1.2f);
 	}
 
-	private Component taskLine(int position, TaskFactory.Selection selection) {
-		return Component.literal("Task " + position + "/" + tasks.size() + ": ")
+	private Component taskLine(UUID player, int task) {
+		TaskFactory.Selection selection = tasks.get(task);
+		return Component.literal(taskLabel(player) + (timeAttack ? " (+" + points(task) + "): " : ": "))
 			.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
 			.append(Component.literal(selection.task().description())
 				.withStyle(style -> style.withBold(false).withColor(MinuteRushGame.taskColor(selection.difficulty()))));
@@ -316,10 +456,16 @@ final class GauntletRun {
 
 	private void offerSkip(ServerPlayer player, long now) {
 		UUID id = player.getUUID();
-		if (progress.ticksOnCurrent(id, now) < GauntletRules.SKIP_AFTER_TICKS || !skipOffered.add(id)) {
+		if (progress.ticksOnCurrent(id, now) < skipAfterTicks() || !skipOffered.add(id)) {
 			return;
 		}
 		MutableComponent message = Component.literal("Stuck? ").withStyle(ChatFormatting.GRAY);
+		if (timeAttack) {
+			player.sendSystemMessage(message.append(button("[Skip task]", "/skiptask",
+				"Move on to the next task. You get no points for this one."))
+				.append(Component.literal(" (no points)").withStyle(ChatFormatting.GRAY)));
+			return;
+		}
 		if (tasks.size() - progress.done(id) > 1) {
 			message.append(button("[Skip task]", "/skiptask",
 				"Move this task to the end of your list. You still have to do it."))
@@ -328,6 +474,10 @@ final class GauntletRun {
 		message.append(button("[Vote to replace]", "/voteskip",
 			"Vote to swap this task for a new one, for everyone who hasn't done it yet."));
 		player.sendSystemMessage(message);
+	}
+
+	private int skipAfterTicks() {
+		return timeAttack ? GauntletRules.TIME_ATTACK_SKIP_AFTER_TICKS : GauntletRules.SKIP_AFTER_TICKS;
 	}
 
 	private static Component button(String label, String command, String hover) {
@@ -397,9 +547,23 @@ final class GauntletRun {
 			return "In any order there's nothing to skip: just pick another task. To swap one out for everyone, use"
 				+ " /voteskip <number>.";
 		}
-		long wait = GauntletRules.SKIP_AFTER_TICKS - progress.ticksOnCurrent(id, now);
+		long wait = skipAfterTicks() - progress.ticksOnCurrent(id, now);
 		if (wait > 0) {
 			return "You can skip this task in " + GauntletRules.clock(wait) + ". Give it a go first!";
+		}
+		if (timeAttack) {
+			if (progress.remaining(id).size() < 2) {
+				grow();
+			}
+			if (!progress.drop(id, now)) {
+				return "There's no other task to move on to.";
+			}
+			skipOffered.remove(id);
+			player.sendSystemMessage(Component.literal("Task skipped, no points for that one.")
+				.withStyle(ChatFormatting.GRAY));
+			beginCurrent(player, now, false);
+			updatePresentation(now);
+			return "Task skipped.";
 		}
 		if (!progress.skip(id, now)) {
 			return "This is your last task, so it can't be moved. Use /voteskip to replace it instead.";
@@ -418,6 +582,10 @@ final class GauntletRun {
 	 */
 	String voteReplace(ServerPlayer player, Integer number, long now) {
 		UUID id = player.getUUID();
+		if (timeAttack) {
+			return "In Time Attack you can skip a task yourself after " + GauntletRules.TIME_ATTACK_SKIP_AFTER_TICKS / 20
+				+ " seconds: use /skiptask.";
+		}
 		if (progress.finished(id)) {
 			return "You have finished every task.";
 		}
@@ -505,7 +673,7 @@ final class GauntletRun {
 				+ tasks.size() + " tasks. ").withStyle(ChatFormatting.GOLD).append(taskListButton()));
 		} else if (current >= 0) {
 			if (hasBegun(player.getUUID(), current)) {
-				player.sendSystemMessage(taskLine(progress.position(player.getUUID()), tasks.get(current)));
+				player.sendSystemMessage(taskLine(player.getUUID(), current));
 			} else {
 				beginCurrent(player, now, false);
 			}
@@ -537,7 +705,7 @@ final class GauntletRun {
 		List<Component> standings = standingsLines(false);
 		for (ServerPlayer player : host.activePlayers()) {
 			updateBossbar(player, now);
-			sidebar.show(player, sidebarTitle(), playerLines(player.getUUID(), standings));
+			sidebar.show(player, sidebarTitle(), playerLines(player.getUUID(), standings, now));
 		}
 	}
 
@@ -549,23 +717,31 @@ final class GauntletRun {
 		sidebar.show(player, sidebarTitle(), lines);
 	}
 
-	private static Component sidebarTitle() {
-		return Component.literal("GAUNTLET").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+	private Component sidebarTitle() {
+		return Component.literal(modeTitle()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
 	}
 
-	private List<Component> playerLines(UUID player, List<Component> standings) {
+	private List<Component> playerLines(UUID player, List<Component> standings, long now) {
 		if (anyOrder) {
 			return checklistLines(player);
 		}
 		List<Component> lines = new ArrayList<>();
 		int current = progress.current(player);
+		if (timeAttack) {
+			lines.add(Component.literal("Points: ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+				.append(Component.literal(String.valueOf(progress.points(player))).withStyle(ChatFormatting.WHITE)));
+			long left = Math.max(0, ticksLeft(now));
+			lines.add(Component.literal("Time left: ").withStyle(ChatFormatting.GRAY)
+				.append(Component.literal(GauntletRules.clock(left)).withStyle(clockColor(left))));
+			lines.add(Component.literal("  "));
+		}
 		if (current < 0) {
 			lines.add(Component.literal("Finished!").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
 			lines.add(Component.literal("Time: " + GauntletRules.clock(progress.lastCompletionTick(player) - startTick))
 				.withStyle(ChatFormatting.WHITE));
 		} else {
 			TaskFactory.Selection selection = tasks.get(current);
-			lines.add(Component.literal("Task " + progress.position(player) + "/" + tasks.size() + ":")
+			lines.add(Component.literal(taskLabel(player) + (timeAttack ? " (+" + points(current) + "):" : ":"))
 				.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
 			for (String line : GauntletRules.wrap(selection.task().description(), GauntletRules.LINE_WIDTH,
 					GauntletRules.TASK_LINES)) {
@@ -640,15 +816,27 @@ final class GauntletRun {
 			ChatFormatting color = place == 1 ? ChatFormatting.GOLD : ChatFormatting.WHITE;
 			MutableComponent line = Component.literal(place + ". ").withStyle(ChatFormatting.GRAY)
 				.append(Component.literal(host.name(player) + " ").withStyle(color))
-				.append(Component.literal(progress.done(player) + "/" + tasks.size())
-					.withStyle(progress.finished(player) ? ChatFormatting.GREEN : ChatFormatting.AQUA));
-			if (withTimes && progress.done(player) > 0) {
+				.append(Component.literal(scoreText(player))
+					.withStyle(progress.finished(player) && !timeAttack ? ChatFormatting.GREEN : ChatFormatting.AQUA));
+			if (withTimes && timeAttack) {
+				int done = progress.done(player);
+				line.append(Component.literal(" (" + done + (done == 1 ? " task)" : " tasks)")).withStyle(ChatFormatting.GRAY));
+			} else if (withTimes && progress.done(player) > 0) {
 				line.append(Component.literal(" (" + GauntletRules.clock(progress.lastCompletionTick(player) - startTick)
 					+ ")").withStyle(ChatFormatting.GRAY));
 			}
 			lines.add(line);
 		}
 		return lines;
+	}
+
+	/** "4/10" in a Gauntlet, "12 pts" in Time Attack. */
+	private String scoreText(UUID player) {
+		return timeAttack ? progress.points(player) + " pts" : progress.done(player) + "/" + tasks.size();
+	}
+
+	private static ChatFormatting clockColor(long left) {
+		return left <= 60 * 20 ? ChatFormatting.RED : left <= 5 * 60 * 20 ? ChatFormatting.YELLOW : ChatFormatting.WHITE;
 	}
 
 	private void updateBossbar(ServerPlayer player, long now) {
@@ -658,9 +846,7 @@ final class GauntletRun {
 		bar.setVisible(true);
 		long left = Math.max(0, ticksLeft(now));
 		Component separator = Component.literal("  |  ").withStyle(ChatFormatting.DARK_GRAY);
-		Component clock = Component.literal(GauntletRules.clock(left))
-			.withStyle(left <= 60 * 20 ? ChatFormatting.RED : left <= 5 * 60 * 20 ? ChatFormatting.YELLOW
-				: ChatFormatting.WHITE, ChatFormatting.BOLD);
+		Component clock = Component.literal(GauntletRules.clock(left)).withStyle(clockColor(left), ChatFormatting.BOLD);
 		int current = progress.current(player.getUUID());
 		if (current < 0) {
 			bar.setName(Component.literal("Finished! ").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)
@@ -675,11 +861,14 @@ final class GauntletRun {
 			bar.setColor(BossEvent.BossBarColor.BLUE);
 		} else {
 			TaskFactory.Selection selection = tasks.get(current);
-			bar.setName(Component.literal("Task " + progress.position(player.getUUID()) + "/" + tasks.size() + ": ")
+			MutableComponent name = Component.literal(taskLabel(player.getUUID()) + ": ")
 				.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
 				.append(Component.literal(selection.task().description())
-					.withStyle(MinuteRushGame.taskColor(selection.difficulty()), ChatFormatting.BOLD))
-				.append(separator).append(clock));
+					.withStyle(MinuteRushGame.taskColor(selection.difficulty()), ChatFormatting.BOLD));
+			if (timeAttack) {
+				name.append(Component.literal(" +" + points(current)).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
+			}
+			bar.setName(name.append(separator).append(clock));
 			bar.setColor(barColor(selection.difficulty()));
 		}
 		bar.setProgress(Math.max(0.0f, Math.min(1.0f, left / (float) limitTicks)));
@@ -700,7 +889,7 @@ final class GauntletRun {
 		List<UUID> leaders = progress.leaders();
 		String leader = leaders.isEmpty() ? "-" : leaders.size() > Standings.MAX_LEADER_NAMES
 			? leaders.size() + " players" : WinnerNames.join(leaders.stream().map(host::name).toList());
-		int top = leaders.isEmpty() ? 0 : progress.done(leaders.get(0));
+		String top = leaders.isEmpty() ? (timeAttack ? "0 pts" : "0/" + tasks.size()) : scoreText(leaders.get(0));
 		int place = progress.place(player);
 		int players = progress.players().size();
 		ChatFormatting placeColor = place == 1 ? ChatFormatting.GOLD
@@ -709,10 +898,10 @@ final class GauntletRun {
 			.append(Component.literal("Leader: ").withStyle(ChatFormatting.GRAY))
 			.append(Component.literal(leader).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
 			.append(Component.literal(" - ").withStyle(ChatFormatting.DARK_GRAY))
-			.append(Component.literal(top + "/" + tasks.size()).withStyle(ChatFormatting.YELLOW))
+			.append(Component.literal(top).withStyle(ChatFormatting.YELLOW))
 			.append(separator)
 			.append(Component.literal("You: ").withStyle(ChatFormatting.GRAY))
-			.append(Component.literal(progress.done(player) + "/" + tasks.size())
+			.append(Component.literal(scoreText(player))
 				.withStyle(place == 1 ? ChatFormatting.GREEN : ChatFormatting.AQUA, ChatFormatting.BOLD))
 			.append(Component.literal(" - ").withStyle(ChatFormatting.DARK_GRAY))
 			.append(Component.literal(Standings.ordinal(place) + "/" + players).withStyle(placeColor));
@@ -754,15 +943,19 @@ final class GauntletRun {
 		MutableComponent page = null;
 		int onPage = 0;
 		int current = progress.current(player);
-		for (int i = 0; i < tasks.size(); i++) {
+		// Time Attack shows the tasks reached so far, not what's coming.
+		int shown = timeAttack ? Math.min(tasks.size(), progress.passed(player) + 1) : tasks.size();
+		String heading = timeAttack ? "Time Attack: " + pointsText(progress.points(player))
+			: "Gauntlet tasks " + progress.done(player) + "/" + tasks.size();
+		for (int i = 0; i < shown; i++) {
 			if (page == null || onPage == 4) {
-				page = Component.empty().append(Component.literal("Gauntlet tasks " + progress.done(player) + "/"
-					+ tasks.size() + "\n\n").withStyle(ChatFormatting.BOLD));
+				page = Component.empty().append(Component.literal(heading + "\n\n").withStyle(ChatFormatting.BOLD));
 				pages.add(page);
 				onPage = 0;
 			}
 			boolean done = progress.hasDone(player, i);
 			TaskFactory.Selection selection = tasks.get(i);
+			boolean dropped = progress.hasDropped(player, i);
 			String mark = done ? "✔ " : !anyOrder && i == current ? "▶ " : "✘ ";
 			ChatFormatting markColor = done ? ChatFormatting.DARK_GREEN : !anyOrder && i == current
 				? ChatFormatting.GOLD : ChatFormatting.DARK_RED;
@@ -771,7 +964,17 @@ final class GauntletRun {
 					.withStyle(style -> style.withColor(done ? ChatFormatting.DARK_GRAY : ChatFormatting.BLACK)
 						.withHoverEvent(new HoverEvent.ShowText(Component.literal(capitalize(selection.difficulty().name()))
 							.withStyle(MinuteRushGame.taskColor(selection.difficulty()))))));
-			if (!done && (anyOrder || i == current)) {
+			if (timeAttack) {
+				page.append(Component.literal(done ? " +" + points(i) : dropped ? " skipped" : " (+" + points(i) + ")")
+					.withStyle(done ? ChatFormatting.DARK_GREEN : ChatFormatting.DARK_GRAY));
+				if (i == current) {
+					page.append(Component.literal(" [skip]").withStyle(style -> style
+						.withColor(ChatFormatting.DARK_BLUE)
+						.withClickEvent(new ClickEvent.RunCommand("/skiptask"))
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal(
+							"Move on to the next task, for no points")))));
+				}
+			} else if (!done && (anyOrder || i == current)) {
 				int number = i + 1;
 				page.append(Component.literal(" [replace]").withStyle(style -> style
 					.withColor(ChatFormatting.DARK_BLUE)
@@ -796,5 +999,9 @@ final class GauntletRun {
 
 	int done(UUID player) {
 		return progress.done(player);
+	}
+
+	int points(UUID player) {
+		return progress.points(player);
 	}
 }

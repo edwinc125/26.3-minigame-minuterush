@@ -3,11 +3,13 @@ package com.edwinc125.minuterush.config;
 /**
  * What a match plays (discussion #49). {@link #MINUTE_RUSH}: everyone races the same task each round, first to the
  * points target wins. {@link #GAUNTLET}: everyone works through the same fixed list of tasks at their own pace, first to
- * finish them all wins.
+ * finish them all wins. {@link #TIME_ATTACK}: everyone works through the same endless list for a fixed time, scoring
+ * points by each task's difficulty; most points wins.
  */
 public enum GameMode {
 	MINUTE_RUSH("minute-rush", "Minute Rush"),
-	GAUNTLET("gauntlet", "Gauntlet");
+	GAUNTLET("gauntlet", "Gauntlet"),
+	TIME_ATTACK("time-attack", "Time Attack");
 
 	private final String id;
 	private final String displayName;
