@@ -40,7 +40,8 @@ final class MatchAnnouncements {
 					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)),
 				setting("Scoring", Component.literal("Easy 1  Medium 2  Hard 3")
 					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)),
-				setting("Comeback help", onOff(config.comeback())));
+				setting("Comeback help", onOff(config.comeback())),
+				setting("Bonus Awards", onOff(config.bonusAwards())));
 		}
 		return List.of(
 			setting("Minute Rush", Component.literal("Match settings").withStyle(ChatFormatting.WHITE)),

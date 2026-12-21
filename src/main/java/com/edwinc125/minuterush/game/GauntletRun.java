@@ -43,6 +43,9 @@ final class GauntletRun {
 
 		void title(ServerPlayer player, Component title, Component subtitle);
 
+		/** A title that stays up for {@code stayTicks}, for the Bonus Awards reveal. */
+		void title(ServerPlayer player, Component title, Component subtitle, int stayTicks);
+
 		void sound(ServerPlayer player, net.minecraft.sounds.SoundEvent sound, float volume, float pitch);
 
 		void broadcast(Component message);
@@ -81,6 +84,17 @@ final class GauntletRun {
 	private final Map<UUID, Integer> skipsInARow = new HashMap<>();
 	/** Time Attack: Hard tasks finished in a row without skipping a Hard task. */
 	private final Map<UUID, Integer> hardStreak = new HashMap<>();
+	/** Time Attack: what the Bonus Awards are judged on. */
+	private final AwardTracker awardTracker = new AwardTracker();
+	private final Map<UUID, Long> longestOnTask = new HashMap<>();
+	private final Map<UUID, Long> fastestTask = new HashMap<>();
+	private final Map<UUID, Integer> hardDone = new HashMap<>();
+	private final Map<UUID, Integer> skipsTaken = new HashMap<>();
+	private final Map<UUID, Integer> chatAnswers = new HashMap<>();
+	private final Map<UUID, Set<String>> kindsDone = new HashMap<>();
+	/** Points with 3 minutes left, and places with 5 minutes left (Late Bloomer, Rising Star); null until then. */
+	private Map<UUID, Integer> pointsAtLateMark;
+	private Map<UUID, Integer> placesAtRiseMark;
 	private net.minecraft.world.Difficulty gameDifficulty = net.minecraft.world.Difficulty.EASY;
 	private final long limitTicks;
 	private long startTick;
@@ -207,6 +221,11 @@ final class GauntletRun {
 			progress.join(player, now);
 		}
 		if (timeAttack) {
+			for (ServerPlayer player : host.activePlayers()) {
+				awardTracker.begin(player);
+			}
+		}
+		if (timeAttack) {
 			host.broadcast(Component.literal("Time Attack has begun! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
 				.append(Component.literal("Score as many points as you can in " + config.timeAttackMinutes()
 					+ " minutes: Simple and Easy tasks are worth 1, Medium 2 and Hard 3. Stuck? Skip a task after "
@@ -310,6 +329,9 @@ final class GauntletRun {
 		growIfNeeded();
 		comebackHelp(now);
 		long left = ticksLeft(now);
+		if (timeAttack) {
+			trackAwards(left);
+		}
 		warnTimeLeft(left);
 		if (left <= 0) {
 			return new Result(progress.leaders(), true);
@@ -335,6 +357,9 @@ final class GauntletRun {
 				streak = hardStreak.merge(id, 1, Integer::sum);
 				bonus = GauntletRules.streakBonus(streak);
 			}
+		}
+		if (timeAttack) {
+			recordFinished(id, task, progress.ticksOnCurrent(id, now));
 		}
 		progress.complete(id, task, now, worth + bonus);
 		skipOffered.remove(id);
@@ -606,6 +631,7 @@ final class GauntletRun {
 				grow();
 			}
 			boolean hard = tasks.get(progress.current(id)).difficulty() == TaskDifficulty.HARD;
+			long onTask = progress.ticksOnCurrent(id, now);
 			if (!progress.drop(id, now)) {
 				return "There's no other task to move on to.";
 			}
@@ -613,6 +639,8 @@ final class GauntletRun {
 			int inARow = skipsInARow.getOrDefault(id, 0);
 			int cost = GauntletRules.skipCost(inARow);
 			skipsInARow.put(id, inARow + 1);
+			skipsTaken.merge(id, 1, Integer::sum);
+			longestOnTask.merge(id, onTask, Math::max);
 			if (cost > 0) {
 				progress.addPoints(id, -cost);
 			}
@@ -748,6 +776,10 @@ final class GauntletRun {
 
 	void rejoin(ServerPlayer player, long now) {
 		sidebar.forget(player.getUUID());
+		if (timeAttack) {
+			awardTracker.begin(player);
+			awardTracker.resetGround(player.getUUID());
+		}
 		progress.join(player.getUUID(), now);
 		int current = progress.current(player.getUUID());
 		if (anyOrder) {
@@ -993,6 +1025,208 @@ final class GauntletRun {
 				.withStyle(place == 1 ? ChatFormatting.GREEN : ChatFormatting.AQUA, ChatFormatting.BOLD))
 			.append(Component.literal(" - ").withStyle(ChatFormatting.DARK_GRAY))
 			.append(Component.literal(Standings.ordinal(place) + "/" + players).withStyle(placeColor));
+	}
+
+	// ------------------------------------------------------------------ bonus awards
+
+	private void trackAwards(long left) {
+		for (ServerPlayer player : host.activePlayers()) {
+			awardTracker.tick(player);
+		}
+		if (placesAtRiseMark == null && left <= 5 * 60 * 20 && limitTicks > 5 * 60 * 20) {
+			placesAtRiseMark = new HashMap<>();
+			for (UUID player : progress.players()) {
+				placesAtRiseMark.put(player, progress.place(player));
+			}
+		}
+		if (pointsAtLateMark == null && left <= 3 * 60 * 20) {
+			pointsAtLateMark = new HashMap<>();
+			for (UUID player : progress.players()) {
+				pointsAtLateMark.put(player, progress.points(player));
+			}
+		}
+	}
+
+	private void recordFinished(UUID player, int task, long ticks) {
+		TaskFactory.Selection selection = tasks.get(task);
+		longestOnTask.merge(player, ticks, Math::max);
+		if (selection.difficulty() != TaskDifficulty.SIMPLE) {
+			fastestTask.merge(player, Math.max(1, ticks), Math::min);
+		}
+		if (selection.difficulty() == TaskDifficulty.HARD) {
+			hardDone.merge(player, 1, Integer::sum);
+		}
+		if (selection.task() instanceof ChatTask) {
+			chatAnswers.merge(player, 1, Integer::sum);
+		}
+		kindsDone.computeIfAbsent(player, ignored -> new HashSet<>()).add(selection.actionType());
+	}
+
+	/** Every award's value for every online player, at the end of the match. */
+	private Map<BonusAwards.Award, Map<UUID, Long>> awardValues(long now) {
+		Map<BonusAwards.Award, Map<UUID, Long>> values = new java.util.EnumMap<>(BonusAwards.Award.class);
+		for (ServerPlayer player : host.activePlayers()) {
+			UUID id = player.getUUID();
+			Map<BonusAwards.Award, Long> stats = awardTracker.values(player);
+			for (BonusAwards.Award award : AwardTracker.statAwards()) {
+				values.computeIfAbsent(award, ignored -> new HashMap<>()).put(id, stats.getOrDefault(award, 0L));
+			}
+			long onCurrent = progress.current(id) < 0 ? 0 : progress.ticksOnCurrent(id, now);
+			put(values, BonusAwards.Award.STUBBORN, id, Math.max(onCurrent, longestOnTask.getOrDefault(id, 0L)));
+			if (fastestTask.containsKey(id)) {
+				put(values, BonusAwards.Award.LIGHTNING, id, fastestTask.get(id));
+			}
+			put(values, BonusAwards.Award.HARD_WORKER, id, hardDone.getOrDefault(id, 0));
+			put(values, BonusAwards.Award.NEVER_GIVE_UP, id, skipsTaken.getOrDefault(id, 0));
+			put(values, BonusAwards.Award.BRAINIAC, id, chatAnswers.getOrDefault(id, 0));
+			put(values, BonusAwards.Award.ALL_ROUNDER, id, kindsDone.getOrDefault(id, Set.of()).size());
+			if (pointsAtLateMark != null) {
+				put(values, BonusAwards.Award.LATE_BLOOMER, id,
+					progress.points(id) - pointsAtLateMark.getOrDefault(id, 0));
+			}
+			if (placesAtRiseMark != null && progress.players().size() > 1) {
+				put(values, BonusAwards.Award.RISING_STAR, id,
+					placesAtRiseMark.getOrDefault(id, progress.players().size()) - progress.place(id));
+			}
+		}
+		return values;
+	}
+
+	private static void put(Map<BonusAwards.Award, Map<UUID, Long>> values, BonusAwards.Award award, UUID player,
+			long value) {
+		values.computeIfAbsent(award, ignored -> new HashMap<>()).put(player, value);
+	}
+
+	/** Picks the Bonus Awards for the end of a Time Attack; null when nobody won any. */
+	Reveal bonusReveal(Random random, long now) {
+		Map<UUID, Integer> tasksDone = new HashMap<>();
+		for (UUID player : progress.players()) {
+			tasksDone.put(player, progress.done(player));
+		}
+		List<BonusAwards.Result> awards = BonusAwards.pick(awardValues(now), tasksDone, config.timeAttackMinutes(),
+			random);
+		return awards.isEmpty() ? null : new Reveal(awards);
+	}
+
+	/**
+	 * The Bonus Awards reveal, Mario Party style. For each award: "The first award is...", the award's name with what
+	 * it's for, "And it goes to..." with a drumroll, then the winner with their number; the points are added then.
+	 */
+	final class Reveal {
+		static final int INTRO_TICKS = 60;
+		static final int OPENING_TICKS = 40;
+		static final int NAME_TICKS = 60;
+		static final int DRUMROLL_TICKS = 50;
+		static final int WINNER_TICKS = 60;
+		static final int AWARD_TICKS = OPENING_TICKS + NAME_TICKS + DRUMROLL_TICKS + WINNER_TICKS;
+
+		private final List<BonusAwards.Result> awards;
+		private int tick;
+
+		private Reveal(List<BonusAwards.Result> awards) {
+			this.awards = awards;
+		}
+
+		int lengthTicks() {
+			return INTRO_TICKS + awards.size() * AWARD_TICKS;
+		}
+
+		boolean done() {
+			return tick >= lengthTicks();
+		}
+
+		/** Advances the reveal by a tick. */
+		void tick() {
+			if (tick == 0) {
+				titleAll(Component.literal("Time's up!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+					Component.literal("And now... the Bonus Awards!").withStyle(ChatFormatting.LIGHT_PURPLE),
+					INTRO_TICKS);
+				soundAll(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+				host.broadcast(Component.literal("Time's up! And now... the Bonus Awards!")
+					.withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
+				showStandings("Before the awards:", false);
+			}
+			int at = tick - INTRO_TICKS;
+			if (at >= 0 && at < awards.size() * AWARD_TICKS) {
+				int index = at / AWARD_TICKS;
+				step(index, awards.get(index), at % AWARD_TICKS);
+			}
+			tick++;
+		}
+
+		private void step(int index, BonusAwards.Result result, int at) {
+			BonusAwards.Award award = result.award();
+			if (at == 0) {
+				titleAll(Component.literal(BonusAwards.opening(index, awards.size())).withStyle(ChatFormatting.GOLD,
+					ChatFormatting.BOLD), Component.empty(), OPENING_TICKS);
+				soundAll(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.0f, 1.0f);
+			} else if (at == OPENING_TICKS) {
+				titleAll(Component.literal(award.title + "!").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
+					Component.literal(award.description).withStyle(ChatFormatting.WHITE), NAME_TICKS);
+				soundAll(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0f, 1.2f);
+			} else if (at == OPENING_TICKS + NAME_TICKS) {
+				titleAll(Component.literal("And it goes to...").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+					Component.empty(), DRUMROLL_TICKS + 5);
+			} else if (at > OPENING_TICKS + NAME_TICKS && at < OPENING_TICKS + NAME_TICKS + DRUMROLL_TICKS
+					&& at % 2 == 0) {
+				// Drumroll: fast snare ticks, getting a little louder.
+				float loud = (at - OPENING_TICKS - NAME_TICKS) / (float) DRUMROLL_TICKS;
+				soundAll(SoundEvents.NOTE_BLOCK_SNARE.value(), 0.5f + 0.5f * loud, 1.0f);
+			} else if (at == OPENING_TICKS + NAME_TICKS + DRUMROLL_TICKS) {
+				announceWinner(result);
+			}
+		}
+
+		private void announceWinner(BonusAwards.Result result) {
+			List<String> names = result.winners().stream().map(host::name).toList();
+			for (UUID winner : result.winners()) {
+				progress.addPoints(winner, result.points());
+			}
+			String points = "+" + result.points() + (result.points() == 1 ? " point" : " points");
+			titleAll(Component.literal(WinnerNames.join(names) + "!").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+				Component.literal(result.award().valueText(result.value()) + " (" + points + ")")
+					.withStyle(ChatFormatting.WHITE), WINNER_TICKS);
+			soundAll(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f);
+			host.broadcast(Component.literal("Bonus Award: ").withStyle(ChatFormatting.LIGHT_PURPLE)
+				.append(Component.literal(result.award().title).withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD))
+				.append(Component.literal(" (" + result.award().description.toLowerCase(java.util.Locale.ROOT) + ") goes to ")
+					.withStyle(ChatFormatting.GRAY))
+				.append(Component.literal(WinnerNames.join(names)).withStyle(ChatFormatting.GOLD))
+				.append(Component.literal(" " + result.award().valueText(result.value()) + ": " + points + "!")
+					.withStyle(ChatFormatting.GRAY)));
+			showStandings("Standings:", false);
+		}
+
+		private void titleAll(Component title, Component subtitle, int stay) {
+			for (ServerPlayer player : host.activePlayers()) {
+				host.title(player, title, subtitle, stay);
+			}
+		}
+
+		private void soundAll(net.minecraft.sounds.SoundEvent sound, float volume, float pitch) {
+			for (ServerPlayer player : host.activePlayers()) {
+				host.sound(player, sound, volume, pitch);
+			}
+		}
+	}
+
+	/** Everyone sharing first place now (after any Bonus Awards). */
+	List<UUID> leaders() {
+		return progress.leaders();
+	}
+
+	/** Shows the standings on everyone's sidebar under {@code heading}, with the personal bossbars gone. */
+	void showStandings(String heading, boolean withTimes) {
+		for (ServerBossEvent bar : bossbars.values()) {
+			bar.removeAllPlayers();
+			bar.setVisible(false);
+		}
+		List<Component> lines = new ArrayList<>();
+		lines.add(Component.literal(heading).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+		lines.addAll(standingsLines(withTimes));
+		for (ServerPlayer player : host.activePlayers()) {
+			sidebar.show(player, sidebarTitle(), lines);
+		}
 	}
 
 	/** At the match end: personal bossbars go (the game's own shows the return countdown) and the sidebars show the

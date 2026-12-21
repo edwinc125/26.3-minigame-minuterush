@@ -132,6 +132,11 @@ public final class MinuteRushCommands {
 						gameSupplier, book, "comeback help", "on", game -> game.setComeback(true))))
 					.then(withBook(Commands.literal("off"), (context, book) -> change(context.getSource(),
 						gameSupplier, book, "comeback help", "off", game -> game.setComeback(false)))))
+				.then(Commands.literal("bonus-awards")
+					.then(withBook(Commands.literal("on"), (context, book) -> change(context.getSource(),
+						gameSupplier, book, "Bonus Awards", "on", game -> game.setBonusAwards(true))))
+					.then(withBook(Commands.literal("off"), (context, book) -> change(context.getSource(),
+						gameSupplier, book, "Bonus Awards", "off", game -> game.setBonusAwards(false)))))
 				.then(Commands.literal("double-points")
 					.then(withBook(Commands.literal("on"), (context, book) -> change(context.getSource(),
 						gameSupplier, book, "double point rounds", "on", game -> game.setDoublePoints(true))))

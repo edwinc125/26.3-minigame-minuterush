@@ -114,6 +114,8 @@ public final class MinuteRushGame {
 	private int matchEndSeconds = MATCH_END_DELAY_SECONDS;
 	/** The Gauntlet being played, from its first task until the match returns to the lobby; null otherwise. */
 	private GauntletRun run;
+	/** The Bonus Awards reveal at the end of a Time Attack, while it runs; null otherwise. */
+	private GauntletRun.Reveal reveal;
 	private final GauntletRun.Host runHost = new GauntletRun.Host() {
 		@Override
 		public java.util.Collection<ServerPlayer> activePlayers() {
@@ -129,6 +131,13 @@ public final class MinuteRushGame {
 		public void title(ServerPlayer player, Component title, Component subtitle) {
 			player.connection.send(new ClientboundSetTitlesAnimationPacket(
 				TitleTimings.FADE_IN_TICKS, TitleTimings.STAY_TICKS, TitleTimings.FADE_OUT_TICKS));
+			player.connection.send(new ClientboundSetTitleTextPacket(title));
+			player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
+		}
+
+		@Override
+		public void title(ServerPlayer player, Component title, Component subtitle, int stayTicks) {
+			player.connection.send(new ClientboundSetTitlesAnimationPacket(5, stayTicks, 5));
 			player.connection.send(new ClientboundSetTitleTextPacket(title));
 			player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
 		}
@@ -238,6 +247,10 @@ public final class MinuteRushGame {
 
 	public void setGauntletTasks(int tasks) {
 		config = config.withGauntletTasks(tasks);
+	}
+
+	public void setBonusAwards(boolean on) {
+		config = config.withBonusAwards(on);
 	}
 
 	public void setTimeAttackMinutes(int minutes) {
@@ -1328,6 +1341,9 @@ public final class MinuteRushGame {
 			bossbar.setName(nextRoundName(doubleAhead, Math.max(1, (intermissionTicks + 19) / 20), flash));
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				intermissionTicks / (float) (config.interRoundBreakSeconds() * 20))));
+		} else if (state == MatchState.MATCH_OVER && reveal != null) {
+			bossbar.setName(Component.literal("BONUS AWARDS").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
+			bossbar.setProgress(1.0f);
 		} else if (state == MatchState.MATCH_OVER) {
 			bossbar.setName(Component.literal("Returning to lobby in " + Math.max(1, (matchOverTicks + 19) / 20) + "s")
 				.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
@@ -1367,6 +1383,15 @@ public final class MinuteRushGame {
 	}
 
 	private void tickMatchOver() {
+		if (reveal != null) {
+			arena.holdFrozen();
+			reveal.tick();
+			if (reveal.done()) {
+				reveal = null;
+				arena.release();
+				announceRunEnd(new GauntletRun.Result(run.leaders(), true));
+			}
+		}
 		if (--matchOverTicks > 0) {
 			updatePresentation();
 			return;
@@ -1598,11 +1623,26 @@ public final class MinuteRushGame {
 		}
 	}
 
-	/** Someone finished every task, or time ran out: show the final standings, then return to the lobby. */
+	/**
+	 * Someone finished every task, or time ran out: show the final standings, then return to the lobby. A Time Attack
+	 * with Bonus Awards on first freezes everyone and reveals the awards, which can change the winner.
+	 */
 	private void endRun(GauntletRun.Result result) {
 		state = MatchState.MATCH_OVER;
 		matchEndSeconds = GauntletRules.MATCH_END_SECONDS;
 		matchOverTicks = matchEndSeconds * 20;
+		if (run.timeAttack() && config.bonusAwards()) {
+			reveal = run.bonusReveal(random, matchTicks);
+			if (reveal != null) {
+				arena.freeze(new java.util.ArrayList<>(activePlayers()));
+				matchOverTicks += reveal.lengthTicks();
+				return;
+			}
+		}
+		announceRunEnd(result);
+	}
+
+	private void announceRunEnd(GauntletRun.Result result) {
 		List<String> names = result.winners().stream().map(id -> playerNames.getOrDefault(id, "?")).toList();
 		Component headline;
 		if (names.isEmpty()) {
@@ -1639,6 +1679,10 @@ public final class MinuteRushGame {
 	}
 
 	private void clearRun() {
+		if (reveal != null) {
+			reveal = null;
+			arena.release();
+		}
 		if (run != null) {
 			removeTaskListItems();
 			run.clear(server.getPlayerList().getPlayers());
