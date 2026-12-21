@@ -76,7 +76,7 @@ public final class ScoreboardDisplay {
 
 	private static void refreshLobby(ServerScoreboard scoreboard, Objective objective, MinuteRushGame game) {
 		Set<String> listedNames = new HashSet<>();
-		List<String> entries = new ArrayList<>();
+		List<String> entries = lobbySettingEntries(game.config());
 		entries.add("§aPlayers:");
 		entries.addAll(game.lobbyPlayerNames().stream().map(name -> "§f" + name).toList());
 		entries.add("§eSpectators:");
@@ -92,6 +92,20 @@ public final class ScoreboardDisplay {
 		for (String entry : entries) {
 			scoreboard.getOrCreatePlayerScore(ScoreHolder.forNameOnly(entry), objective).set(score--);
 		}
+	}
+
+	/**
+	 * The lobby sidebar's top lines: the mode's settings (the title already names the mode), then a blank line. Each
+	 * line is a score holder, so the blank one is a lone colour code to keep it unique.
+	 */
+	static List<String> lobbySettingEntries(com.edwinc125.minuterush.config.MinuteRushConfig config) {
+		List<String> entries = new ArrayList<>();
+		for (String line : com.edwinc125.minuterush.command.ConfigBook.settingLines(config)) {
+			int colon = line.indexOf(": ");
+			entries.add("§7" + line.substring(0, colon + 2) + "§f" + line.substring(colon + 2));
+		}
+		entries.add("§r");
+		return entries;
 	}
 
 	/** Only match participants who are not in spectator mode get a line on the sidebar. */

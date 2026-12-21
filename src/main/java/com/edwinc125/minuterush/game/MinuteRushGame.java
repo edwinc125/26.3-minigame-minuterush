@@ -1672,7 +1672,8 @@ public final class MinuteRushGame {
 		}
 		server.getPlayerList().broadcastSystemMessage(Component.literal("Use /minute-rush start to play again.")
 			.withStyle(ChatFormatting.GRAY), false);
-		playSound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+		// Nobody won, so a time's-up bell rather than the win fanfare.
+		playSound(names.isEmpty() ? SoundEvents.BELL_BLOCK : SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
 		removeTaskListItems();
 		run.showFinalStandings(server.getPlayerList().getPlayers());
 		updatePresentation();

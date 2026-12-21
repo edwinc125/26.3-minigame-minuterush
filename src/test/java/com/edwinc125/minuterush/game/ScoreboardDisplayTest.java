@@ -44,4 +44,13 @@ class ScoreboardDisplayTest {
 			List.of("Alice", "Bob"), Set.of("Alice", "Bob"));
 		assertTrue(reset.isEmpty());
 	}
+
+	@Test
+	void lobbyListsTheModesSettingsThenABlankLine() {
+		var config = com.edwinc125.minuterush.config.MinuteRushConfig.DEFAULT;
+		List<String> entries = ScoreboardDisplay.lobbySettingEntries(config);
+		assertEquals("§7Points to win: §f" + config.targetScore(), entries.get(2));
+		assertEquals("§r", entries.get(entries.size() - 1));
+		assertEquals(Set.copyOf(entries).size(), entries.size());
+	}
 }

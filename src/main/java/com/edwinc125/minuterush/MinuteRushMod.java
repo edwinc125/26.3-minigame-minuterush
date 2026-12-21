@@ -303,8 +303,8 @@ public final class MinuteRushMod implements ModInitializer {
 				}
 				// Bows, crossbows, snowballs, eggs, fishing rods and maps are tracked by the vanilla
 				// "item used" stat (see TaskFactory#itemUse), which only rises on an actual use.
-				// Raising a shield and right-clicking a compass have no stat, so record them here.
-				if (item == Items.SHIELD || item == Items.COMPASS) {
+				// Raising a shield has no stat, so record it here.
+				if (item == Items.SHIELD) {
 					EntityTaskProgress.record(serverPlayer.getUUID(),
 						EntityTaskProgress.useEvent(BuiltInRegistries.ITEM.getKey(item).getPath()));
 				}
