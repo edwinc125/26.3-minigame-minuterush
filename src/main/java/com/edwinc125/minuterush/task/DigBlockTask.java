@@ -15,7 +15,7 @@ public final class DigBlockTask implements MinuteRushTask {
 
 	@Override
 	public String description() {
-		return "Mine " + TaskText.withArticle(TaskText.blockName(block).toLowerCase(java.util.Locale.ROOT));
+		return "Mine " + TaskText.withArticle(TaskText.lowerBlockName(block));
 	}
 
 	@Override

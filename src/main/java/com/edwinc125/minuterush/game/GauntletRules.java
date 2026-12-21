@@ -41,6 +41,15 @@ public final class GauntletRules {
 
 	private GauntletRules() {}
 
+	/** The tiers to try for a replacement: the old task's own, then one lower. */
+	static List<DifficultyMix.Tier> replacementTiers(DifficultyMix.Tier tier) {
+		return switch (tier) {
+			case HARD -> List.of(DifficultyMix.Tier.HARD, DifficultyMix.Tier.MEDIUM);
+			case MEDIUM -> List.of(DifficultyMix.Tier.MEDIUM, DifficultyMix.Tier.SIMPLE_OR_EASY);
+			case SIMPLE_OR_EASY -> List.of(DifficultyMix.Tier.SIMPLE_OR_EASY);
+		};
+	}
+
 	/** Time Attack points for a task: Simple and Easy 1, Medium 2, Hard 3. */
 	static int points(TaskDifficulty difficulty) {
 		return switch (difficulty) {

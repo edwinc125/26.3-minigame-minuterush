@@ -169,8 +169,9 @@ class ExpansionTaskTest {
 				assertTrue(ids.contains("craft-wood-" + wood + ":" + kind), wood + " " + kind);
 			}
 		}
-		assertEquals("Craft an oak wood button", crafting.stream()
-			.filter(s -> s.id().equals("craft-wood-oak:button")).findFirst().orElseThrow().task().description());
+		// The variant's text is the game's own item name ("Craft an oak button"), which needs a running server.
+		assertTrue(crafting.stream().filter(s -> s.id().equals("craft-wood-oak:button")).findFirst().orElseThrow()
+			.task() instanceof CraftItemTask);
 		assertEquals("Craft a wooden button of any type", crafting.stream()
 			.filter(s -> s.id().equals("craft-wooden-button")).findFirst().orElseThrow().task().description());
 		assertEquals(15, TaskFactory.category(null, "death").size());

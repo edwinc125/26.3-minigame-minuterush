@@ -32,7 +32,7 @@ public final class ConsumeItemTask implements MinuteRushTask {
 		if (item == net.minecraft.world.item.Items.HONEY_BOTTLE) {
 			verb = "Consume ";
 		}
-		return verb + TaskText.itemName(item).toLowerCase(java.util.Locale.ROOT);
+		return verb + TaskText.lowerItemName(item);
 	}
 
 	@Override

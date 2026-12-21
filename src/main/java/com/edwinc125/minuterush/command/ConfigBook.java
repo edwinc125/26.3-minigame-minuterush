@@ -145,11 +145,9 @@ public final class ConfigBook {
 		return page;
 	}
 
-	/** Progressive plays as medium in Gauntlet, which the overview says. */
+	/** The difficulty as played: Gauntlet has no progressive, so it shows Medium there. */
 	static String difficultySummary(MinuteRushConfig config) {
-		String chosen = capitalize(config.difficulty().id());
-		return config.effectiveDifficulty() == config.difficulty() ? chosen
-			: chosen + " (" + capitalize(config.effectiveDifficulty().id()) + ")";
+		return capitalize(config.effectiveDifficulty().id());
 	}
 
 	private static Component modePage(MinuteRushConfig config, boolean locked) {
@@ -246,7 +244,11 @@ public final class ConfigBook {
 	private static Component difficultyPage(MinuteRushConfig config, boolean locked) {
 		MutableComponent page = heading("Difficulty");
 		for (MatchDifficulty difficulty : MatchDifficulty.values()) {
-			page.append(option(capitalize(difficulty.id()), difficulty == config.difficulty(), locked,
+			// A Gauntlet's list is picked once at the start, so it has no progressive option.
+			if (config.mode() == GameMode.GAUNTLET && difficulty == MatchDifficulty.PROGRESSIVE) {
+				continue;
+			}
+			page.append(option(capitalize(difficulty.id()), difficulty == config.effectiveDifficulty(), locked,
 				"difficulty " + difficulty.id(), describe(difficulty)));
 		}
 		return page.append(footer());
