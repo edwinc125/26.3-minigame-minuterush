@@ -5,7 +5,7 @@ import com.edwinc125.minuterush.task.MatchDifficulty;
 /**
  * Match settings. {@code mode} picks the game mode; {@code gauntletTasks}, {@code gauntletMinutes} and
  * {@code gauntletAnyOrder} only apply to
- * {@link GameMode#GAUNTLET}, {@code timeAttackMinutes} only to {@link GameMode#TIME_ATTACK}, {@code comeback} to
+ * {@link GameMode#GAUNTLET}, {@code timeAttackMinutes} and {@code bonusAwards} only to {@link GameMode#TIME_ATTACK}, {@code comeback} to
  * Minute Rush and Time Attack, and {@code targetScore}, {@code roundDurationSeconds} and {@code doublePoints} only to
  * {@link GameMode#MINUTE_RUSH}.
  */
@@ -27,7 +27,8 @@ public record MinuteRushConfig(
 		int gauntletTasks,
 		int gauntletMinutes,
 		boolean gauntletAnyOrder,
-		int timeAttackMinutes) {
+		int timeAttackMinutes,
+		boolean bonusAwards) {
 	public static final MinuteRushConfig DEFAULT = new MinuteRushConfig(10, 60);
 	/** A Gauntlet list is between these sizes, so it still fits the sidebar. */
 	public static final int MIN_GAUNTLET_TASKS = 5;
@@ -39,7 +40,7 @@ public record MinuteRushConfig(
 
 	public MinuteRushConfig(int targetScore, int roundDurationSeconds) {
 		this(targetScore, roundDurationSeconds, 5, 5, 20, 20, 5, 1500, 5, MatchDifficulty.PROGRESSIVE, true, true, true,
-			GameMode.MINUTE_RUSH, 10, 30, false, 15);
+			GameMode.MINUTE_RUSH, 10, 30, false, 15, true);
 	}
 
 	public MinuteRushConfig {
@@ -65,21 +66,21 @@ public record MinuteRushConfig(
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	public MinuteRushConfig withRoundDurationSeconds(int roundDurationSeconds) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	public MinuteRushConfig withDifficulty(MatchDifficulty difficulty) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	/** @param pvp true: players can hurt each other all match; false: only during tasks that target a player */
@@ -87,7 +88,7 @@ public record MinuteRushConfig(
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	/**
@@ -98,7 +99,7 @@ public record MinuteRushConfig(
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	/** @param doublePoints true: some rounds with an Easy, Medium or Hard task are worth 2 points */
@@ -106,21 +107,21 @@ public record MinuteRushConfig(
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	public MinuteRushConfig withMode(GameMode mode) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	public MinuteRushConfig withGauntletTasks(int gauntletTasks) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	/** @param anyOrder true: all Gauntlet tasks are shown at once and can be done in any order */
@@ -128,21 +129,29 @@ public record MinuteRushConfig(
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	public MinuteRushConfig withGauntletMinutes(int gauntletMinutes) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	public MinuteRushConfig withTimeAttackMinutes(int timeAttackMinutes) {
 		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
 			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
 			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
-			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes);
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
+	}
+
+	/** @param bonusAwards true: Time Attack ends with the Bonus Awards reveal */
+	public MinuteRushConfig withBonusAwards(boolean bonusAwards) {
+		return new MinuteRushConfig(targetScore, roundDurationSeconds, preGameCountdownSeconds,
+			interRoundBreakSeconds, arenaChunkWidth, arenaChunkDepth, borderExpansionBlocksPerSecond,
+			maxBorderSize, keepInventoryGraceSeconds, difficulty, pvp, comeback, doublePoints, mode, gauntletTasks,
+			gauntletMinutes, gauntletAnyOrder, timeAttackMinutes, bonusAwards);
 	}
 
 	/** The time limit of the current mode in minutes: Gauntlet's or Time Attack's; 0 in Minute Rush. */
@@ -179,7 +188,7 @@ public record MinuteRushConfig(
 		if (mode == GameMode.TIME_ATTACK) {
 			return "Match settings: Time Attack, time limit " + timeAttackMinutes + " minutes, difficulty "
 				+ difficulty.id() + ", PvP " + (pvp ? "on" : "off") + ", comeback help " + (comeback ? "on" : "off")
-				+ ".";
+				+ ", bonus awards " + (bonusAwards ? "on" : "off") + ".";
 		}
 		return "Match settings: difficulty " + difficulty.id() + ", PvP " + (pvp ? "on" : "off")
 			+ ", comeback help " + (comeback ? "on" : "off")

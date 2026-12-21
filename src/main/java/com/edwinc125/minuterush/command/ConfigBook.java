@@ -60,6 +60,7 @@ public final class ConfigBook {
 	private static final int TIME_LIMIT_PAGE = 9;
 	private static final int LAYOUT_PAGE = 10;
 	private static final int COMEBACK_PAGE = 11;
+	private static final int BONUS_AWARDS_PAGE = 12;
 
 	private ConfigBook() {}
 
@@ -103,7 +104,7 @@ public final class ConfigBook {
 		return List.of(overview(config, locked), modePage(config, locked), difficultyPage(config, locked),
 			pvpPage(config, locked), pointsPage(config, locked), timePage(config, locked), bonusesPage(config, locked),
 			tasksPage(config, locked), timeLimitPage(config, locked), layoutPage(config, locked),
-			comebackPage(config, locked));
+			comebackPage(config, locked), bonusAwardsPage(config, locked));
 	}
 
 	/**
@@ -128,8 +129,7 @@ public final class ConfigBook {
 				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
 				.append(summary("Time limit", config.timeAttackMinutes() + " min", TIME_LIMIT_PAGE))
 				.append(summary("Comeback help", config.comeback() ? "On" : "Off", COMEBACK_PAGE))
-				.append(Component.literal("Scoring:\n").append(Component.literal(" Easy 1, Medium 2, Hard 3\n")
-					.withStyle(ChatFormatting.DARK_GRAY)));
+				.append(summary("Bonus Awards", config.bonusAwards() ? "On" : "Off", BONUS_AWARDS_PAGE));
 		} else {
 			page.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
 				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
@@ -230,6 +230,16 @@ public final class ConfigBook {
 			.append(option("On", config.comeback(), locked, "comeback on",
 				"Players 5+ points behind the leader get Speed and Haste until they catch up."))
 			.append(option("Off", !config.comeback(), locked, "comeback off", "No help for players who fall behind."))
+			.append(footer());
+	}
+
+	private static Component bonusAwardsPage(MinuteRushConfig config, boolean locked) {
+		return heading("Bonus Awards")
+			.append(option("On", config.bonusAwards(), locked, "bonus-awards on",
+				"When time runs out, 3 secret awards (like Explorer or Daredevil) are revealed, each worth bonus"
+					+ " points. They can change the winner!"))
+			.append(option("Off", !config.bonusAwards(), locked, "bonus-awards off", "The match ends on the points scored."))
+			.append(Component.literal("\nScoring: Easy tasks 1 point, Medium 2, Hard 3.").withStyle(ChatFormatting.DARK_GRAY))
 			.append(footer());
 	}
 

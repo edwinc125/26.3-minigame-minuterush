@@ -65,7 +65,7 @@ class MinuteRushConfigTest {
 		assertEquals(30, timeAttack.withMode(GameMode.GAUNTLET).runMinutes());
 		assertEquals(com.edwinc125.minuterush.task.MatchDifficulty.PROGRESSIVE, timeAttack.effectiveDifficulty());
 		assertEquals("Match settings: Time Attack, time limit 20 minutes, difficulty progressive, PvP on, comeback help"
-			+ " on.", timeAttack.withTimeAttackMinutes(20).matchStartSummary());
+			+ " on, bonus awards on.", timeAttack.withTimeAttackMinutes(20).matchStartSummary());
 		assertEquals(GameMode.TIME_ATTACK, GameMode.parse("time-attack"));
 	}
 

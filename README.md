@@ -111,7 +111,7 @@ Disconnected players keep their progress and pick up where they left off when th
 
 ## Time Attack
 
-Set the mode with `/minute-rush config mode time-attack` or the settings book. Its settings are difficulty, PvP, the time limit (default 15 minutes, 5 to 60) and comeback help.
+Set the mode with `/minute-rush config mode time-attack` or the settings book. Its settings are difficulty, PvP, the time limit (default 15 minutes, 5 to 60), comeback help and Bonus Awards.
 
 - **The list.** Everyone gets the same list, worked through in order at their own pace, like an in-order Gauntlet. It starts with 20 tasks and grows by 10 whenever anyone gets within 5 of its end, so nobody runs out. The first 3 tasks are Simple or Easy. After that the match difficulty's mix applies; progressive goes by position in the list (Easy mix up to task 8, Medium up to task 15, then Hard), so tasks get harder the further you get. Mobs stay on Easy until the first player finishes 3 tasks, and in progressive step up to Normal and Hard as the furthest player reaches those parts of the list. Player tasks are left out, and night or mob tasks only appear from task 7, and only when Easy or Medium.
 - **Scoring.** Simple and Easy tasks are worth 1 point, Medium 2 and Hard 3. Everyone sees "Alex has finished task 7! +2 (12 points)". There are no double points.
@@ -120,6 +120,13 @@ Set the mode with `/minute-rush config mode time-attack` or the settings book. I
 - **Screen.** Your sidebar shows your points, the time left, your task with what it's worth (`Task 7 (+2):`), then the live standings (`1. Alex 12 pts`). The bossbar shows your task and the clock, and `/minute-rush tasks` lists the tasks you've reached, with what each scored.
 - **Comeback help.** With comeback help on, players 5 or more points behind the leader get Speed and Haste until they're back within 4.
 - **Deaths.** Lenient keep-inventory, as in the other modes.
+- **Bonus Awards** (on by default; `/minute-rush config bonus-awards on|off` or the book). When time runs out everyone is frozen and 3 secret awards are revealed, Mario Party style: "The first award is...", the award ("Explorer! Travelled the most blocks"), "And it goes to..." with a drumroll, then the winner ("Alex! with 4,812 blocks"). Each award is worth 1 point per 5 minutes of the match (2 to 6, so 3 in a 15-minute match); ties all get it. The awards are picked at random only at the end, never two from the same family:
+    - Travel: Explorer (any means), Runner, Swimmer, Sailor, Rider, Climber, Hiker (height gone up and down)
+    - Gathering: Miner, Lumberjack, Digger, Prospector (ores)
+    - Fighting: Hunter, Monster Slayer
+    - Survival: Daredevil (most deaths), Survivor (fewest, 5+ tasks done), Punching Bag (most damage)
+    - Others: Stubborn (longest on one task), Hard Worker, Lightning (fastest task), Never Give Up (fewest skips, 5+ tasks), Late Bloomer (most points in the last 3 minutes), Rising Star (most places climbed in the last 5 minutes)
+    - Worth half, rounded up, since they're easier to farm: Crafter, Glutton, Bunny, Sneaky, Brainiac (chat tasks), Fisher, Farmer, Trader, Hoarder, All-Rounder (most kinds of task)
 - **Winning.** When time runs out, the most points wins, ties going to whoever reached that score first. The final standings, with each player's tasks done, stay up for 15 seconds.
 
 ## Scoring extras

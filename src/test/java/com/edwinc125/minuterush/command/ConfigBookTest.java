@@ -107,7 +107,8 @@ class ConfigBookTest {
 		String text = text(pages);
 		assertTrue(text.contains("Time Attack"), text);
 		assertTrue(text.contains("● 15 min"), text);
-		assertTrue(text.contains("Easy 1, Medium 2, Hard 3"), text);
+		assertTrue(text.contains("Easy tasks 1 point, Medium 2, Hard 3"), text);
+		assertTrue(text.contains("Bonus Awards"), text);
 		List<String> commands = new ArrayList<>(runCommands(pages));
 		assertTrue(commands.contains(ConfigBook.command("time-limit 5")), commands.toString());
 		assertTrue(commands.contains(ConfigBook.command("mode minute-rush")), commands.toString());
