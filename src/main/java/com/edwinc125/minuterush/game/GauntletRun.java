@@ -77,6 +77,10 @@ final class GauntletRun {
 	private boolean growFailed;
 	/** Players getting comeback help (Time Attack). */
 	private final Set<UUID> comebackGiven = new HashSet<>();
+	/** Time Attack: each player's skips in a row; every finished task takes 1 off. */
+	private final Map<UUID, Integer> skipsInARow = new HashMap<>();
+	/** Time Attack: Hard tasks finished in a row without skipping a Hard task. */
+	private final Map<UUID, Integer> hardStreak = new HashMap<>();
 	private net.minecraft.world.Difficulty gameDifficulty = net.minecraft.world.Difficulty.EASY;
 	private final long limitTicks;
 	private long startTick;
@@ -206,7 +210,7 @@ final class GauntletRun {
 			host.broadcast(Component.literal("Time Attack has begun! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
 				.append(Component.literal("Score as many points as you can in " + config.timeAttackMinutes()
 					+ " minutes: Simple and Easy tasks are worth 1, Medium 2 and Hard 3. Stuck? Skip a task after "
-					+ GauntletRules.TIME_ATTACK_SKIP_AFTER_TICKS / 20 + " seconds, for no points. ")
+					+ "20 to 40 seconds (longer for harder tasks), for no points. Hard tasks in a row score a streak bonus. ")
 					.withStyle(ChatFormatting.WHITE))
 				.append(taskListButton()));
 		} else {
@@ -323,14 +327,28 @@ final class GauntletRun {
 	private void complete(ServerPlayer player, int task, long now) {
 		UUID id = player.getUUID();
 		int worth = points(task);
-		progress.complete(id, task, now, worth);
+		int bonus = 0;
+		int streak = 0;
+		if (timeAttack) {
+			skipsInARow.computeIfPresent(id, (ignored, count) -> count > 1 ? count - 1 : null);
+			if (tasks.get(task).difficulty() == TaskDifficulty.HARD) {
+				streak = hardStreak.merge(id, 1, Integer::sum);
+				bonus = GauntletRules.streakBonus(streak);
+			}
+		}
+		progress.complete(id, task, now, worth + bonus);
 		skipOffered.remove(id);
 		int done = progress.done(id);
 		if (timeAttack) {
-			host.broadcast(Component.literal(host.name(id) + " has finished task " + (task + 1) + "! ")
+			MutableComponent message = Component.literal(host.name(id) + " has finished task " + (task + 1) + "! ")
 				.withStyle(ChatFormatting.AQUA)
-				.append(Component.literal("+" + worth).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
-				.append(Component.literal(" (" + pointsText(progress.points(id)) + ")").withStyle(ChatFormatting.GRAY)));
+				.append(Component.literal("+" + worth).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
+			if (bonus > 0) {
+				message.append(Component.literal(" +" + bonus + " Hard streak x" + streak)
+					.withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
+			}
+			host.broadcast(message.append(Component.literal(" (" + pointsText(progress.points(id)) + ")")
+				.withStyle(ChatFormatting.GRAY)));
 		} else {
 			host.broadcast(Component.literal(host.name(id) + " has finished task " + done + "/" + tasks.size() + "!")
 				.withStyle(ChatFormatting.AQUA));
@@ -478,14 +496,18 @@ final class GauntletRun {
 
 	private void offerSkip(ServerPlayer player, long now) {
 		UUID id = player.getUUID();
-		if (progress.ticksOnCurrent(id, now) < skipAfterTicks() || !skipOffered.add(id)) {
+		if (progress.ticksOnCurrent(id, now) < skipAfterTicks(id) || !skipOffered.add(id)) {
 			return;
 		}
 		MutableComponent message = Component.literal("Stuck? ").withStyle(ChatFormatting.GRAY);
 		if (timeAttack) {
+			int cost = GauntletRules.skipCost(skipsInARow.getOrDefault(id, 0));
+			boolean hard = tasks.get(progress.current(id)).difficulty() == TaskDifficulty.HARD;
+			String note = cost > 0 ? " (no points, and costs " + cost + " point: too many skips in a row)"
+				: hard && hardStreak.getOrDefault(id, 0) > 0 ? " (no points, and ends your Hard streak)" : " (no points)";
 			player.sendSystemMessage(message.append(button("[Skip task]", "/skiptask",
 				"Move on to the next task. You get no points for this one."))
-				.append(Component.literal(" (no points)").withStyle(ChatFormatting.GRAY)));
+				.append(Component.literal(note).withStyle(cost > 0 ? ChatFormatting.RED : ChatFormatting.GRAY)));
 			return;
 		}
 		if (tasks.size() - progress.done(id) > 1) {
@@ -498,8 +520,14 @@ final class GauntletRun {
 		player.sendSystemMessage(message);
 	}
 
-	private int skipAfterTicks() {
-		return timeAttack ? GauntletRules.TIME_ATTACK_SKIP_AFTER_TICKS : GauntletRules.SKIP_AFTER_TICKS;
+	/** How long the player must be on their current task before skipping it. */
+	private int skipAfterTicks(UUID player) {
+		if (!timeAttack) {
+			return GauntletRules.SKIP_AFTER_TICKS;
+		}
+		int current = progress.current(player);
+		TaskDifficulty difficulty = current < 0 ? TaskDifficulty.EASY : tasks.get(current).difficulty();
+		return GauntletRules.timeAttackSkipTicks(difficulty, skipsInARow.getOrDefault(player, 0));
 	}
 
 	private static Component button(String label, String command, String hover) {
@@ -569,7 +597,7 @@ final class GauntletRun {
 			return "In any order there's nothing to skip: just pick another task. To swap one out for everyone, use"
 				+ " /voteskip <number>.";
 		}
-		long wait = skipAfterTicks() - progress.ticksOnCurrent(id, now);
+		long wait = skipAfterTicks(id) - progress.ticksOnCurrent(id, now);
 		if (wait > 0) {
 			return "You can skip this task in " + GauntletRules.clock(wait) + ". Give it a go first!";
 		}
@@ -577,12 +605,29 @@ final class GauntletRun {
 			if (progress.remaining(id).size() < 2) {
 				grow();
 			}
+			boolean hard = tasks.get(progress.current(id)).difficulty() == TaskDifficulty.HARD;
 			if (!progress.drop(id, now)) {
 				return "There's no other task to move on to.";
 			}
 			skipOffered.remove(id);
-			player.sendSystemMessage(Component.literal("Task skipped, no points for that one.")
-				.withStyle(ChatFormatting.GRAY));
+			int inARow = skipsInARow.getOrDefault(id, 0);
+			int cost = GauntletRules.skipCost(inARow);
+			skipsInARow.put(id, inARow + 1);
+			if (cost > 0) {
+				progress.addPoints(id, -cost);
+			}
+			boolean streakLost = hard && hardStreak.remove(id) != null;
+			String text = "Task skipped, no points for that one." + (cost > 0 ? " -" + cost + " point for skipping "
+				+ (inARow + 1) + " in a row." : "") + (streakLost ? " Your Hard streak is over." : "");
+			player.sendSystemMessage(Component.literal(text)
+				.withStyle(cost > 0 ? ChatFormatting.RED : ChatFormatting.GRAY));
+			int next = GauntletRules.timeAttackSkipTicks(TaskDifficulty.EASY, inARow + 1)
+				- GauntletRules.timeAttackSkipTicks(TaskDifficulty.EASY, 0);
+			if (next > 0) {
+				player.sendSystemMessage(Component.literal("Skipping again straight away waits " + next / 20
+					+ " s longer" + (GauntletRules.skipCost(inARow + 1) > 0 ? " and costs 1 point" : "")
+					+ ". Each task you finish takes one skip off the count.").withStyle(ChatFormatting.GRAY));
+			}
 			beginCurrent(player, now, false);
 			updatePresentation(now);
 			return "Task skipped.";
@@ -605,8 +650,8 @@ final class GauntletRun {
 	String voteReplace(ServerPlayer player, Integer number, long now) {
 		UUID id = player.getUUID();
 		if (timeAttack) {
-			return "In Time Attack you can skip a task yourself after " + GauntletRules.TIME_ATTACK_SKIP_AFTER_TICKS / 20
-				+ " seconds: use /skiptask.";
+			return "In Time Attack you can skip a task yourself after " + skipAfterTicks(id) / 20
+				+ " seconds on it: use /skiptask.";
 		}
 		if (progress.finished(id)) {
 			return "You have finished every task.";
@@ -771,6 +816,11 @@ final class GauntletRun {
 			long left = Math.max(0, ticksLeft(now));
 			lines.add(Component.literal("Time left: ").withStyle(ChatFormatting.GRAY)
 				.append(Component.literal(GauntletRules.clock(left)).withStyle(clockColor(left))));
+			int streak = hardStreak.getOrDefault(player, 0);
+			if (streak > 0) {
+				lines.add(Component.literal("Hard streak: ").withStyle(ChatFormatting.LIGHT_PURPLE)
+					.append(Component.literal(String.valueOf(streak)).withStyle(ChatFormatting.WHITE)));
+			}
 			lines.add(Component.literal("  "));
 		}
 		if (current < 0) {

@@ -104,4 +104,24 @@ class GauntletRulesTest {
 		assertEquals(List.of(DifficultyMix.Tier.SIMPLE_OR_EASY),
 			GauntletRules.replacementTiers(DifficultyMix.Tier.SIMPLE_OR_EASY));
 	}
+
+	@Test
+	void timeAttackSkipWaitsGrowWithDifficultyAndSkipsInARow() {
+		assertEquals(20 * 20, GauntletRules.timeAttackSkipTicks(TaskDifficulty.SIMPLE, 0));
+		assertEquals(30 * 20, GauntletRules.timeAttackSkipTicks(TaskDifficulty.MEDIUM, 0));
+		assertEquals(40 * 20, GauntletRules.timeAttackSkipTicks(TaskDifficulty.HARD, 0));
+		assertEquals(40 * 20, GauntletRules.timeAttackSkipTicks(TaskDifficulty.EASY, 1));
+		assertEquals(40 * 20, GauntletRules.timeAttackSkipTicks(TaskDifficulty.EASY, 2));
+		assertEquals(80 * 20, GauntletRules.timeAttackSkipTicks(TaskDifficulty.HARD, 3));
+		assertEquals(0, GauntletRules.skipCost(2));
+		assertEquals(1, GauntletRules.skipCost(3));
+	}
+
+	@Test
+	void hardStreakBonus() {
+		assertEquals(0, GauntletRules.streakBonus(1));
+		assertEquals(1, GauntletRules.streakBonus(2));
+		assertEquals(2, GauntletRules.streakBonus(3));
+		assertEquals(2, GauntletRules.streakBonus(7));
+	}
 }

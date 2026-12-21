@@ -145,4 +145,15 @@ class GauntletProgressTest {
 		assertTrue(progress.drop(a, 11));
 		assertEquals(2, progress.current(a));
 	}
+
+	@Test
+	void pointsNeverGoBelowZero() {
+		GauntletProgress progress = new GauntletProgress(3);
+		progress.join(a, 0);
+		progress.addPoints(a, -1);
+		assertEquals(0, progress.points(a));
+		progress.complete(a, 0, 5, 2);
+		progress.addPoints(a, -1);
+		assertEquals(1, progress.points(a));
+	}
 }
