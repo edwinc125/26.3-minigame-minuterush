@@ -29,12 +29,16 @@ public final class ScoreboardDisplay {
 		}
 		Component title = title(game.config().mode());
 		Objective objective = scoreboard.getObjective(OBJECTIVE);
+		if (objective != null && !objective.getDisplayName().equals(title)) {
+			// Rebuild it rather than rename it: some clients (e.g. sidebar-restyling mods) only read the title when the
+			// objective is added, so a renamed one kept showing the last mode's name. Every score is set again below.
+			scoreboard.removeObjective(objective);
+			objective = null;
+		}
 		if (objective == null) {
 			objective = scoreboard.addObjective(OBJECTIVE, ObjectiveCriteria.DUMMY, title,
 				ObjectiveCriteria.RenderType.INTEGER, false, null);
 			scoreboard.setDisplayObjective(DisplaySlot.SIDEBAR, objective);
-		} else if (!objective.getDisplayName().equals(title)) {
-			objective.setDisplayName(title);
 		}
 		if (game.isLobby()) {
 			refreshLobby(scoreboard, objective, game);
