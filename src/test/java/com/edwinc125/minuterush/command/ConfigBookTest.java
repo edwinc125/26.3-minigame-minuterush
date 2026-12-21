@@ -119,6 +119,15 @@ class ConfigBookTest {
 		}
 	}
 
+	@Test
+	void gauntletBookHasNoProgressiveAndShowsMedium() {
+		MinuteRushConfig config = MinuteRushConfig.DEFAULT.withMode(com.edwinc125.minuterush.config.GameMode.GAUNTLET);
+		String text = text(ConfigBook.pages(config, false));
+		assertFalse(text.contains("Progressive"), text);
+		assertTrue(text.contains("● Medium"), text);
+		assertEquals("Medium", ConfigBook.difficultySummary(config));
+	}
+
 	private static List<String> runCommands(List<Component> pages) {
 		return clicks(pages).stream()
 			.filter(click -> click instanceof ClickEvent.RunCommand)

@@ -18,7 +18,7 @@ public final class CollectItemTask implements MinuteRushTask {
 
 	@Override
 	public String description() {
-		return "Collect " + count + " " + TaskText.itemName(item).toLowerCase(java.util.Locale.ROOT);
+		return "Collect " + count + " " + TaskText.plural(TaskText.lowerItemName(item), count);
 	}
 
 	@Override

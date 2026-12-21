@@ -86,6 +86,9 @@ final class GauntletRun {
 	/** Picks a task for a list slot, avoiding the ids given. */
 	interface Picker {
 		TaskFactory.Selection pick(int slot, Set<String> avoid);
+
+		/** As {@link #pick}, but only from one difficulty tier; throws IllegalArgumentException when none fits. */
+		TaskFactory.Selection pickTier(int slot, Set<String> avoid, com.edwinc125.minuterush.task.DifficultyMix.Tier tier);
 	}
 
 	private GauntletRun(Host host, MinuteRushConfig config, List<TaskFactory.Selection> tasks, Picker picker) {
@@ -109,20 +112,39 @@ final class GauntletRun {
 		boolean timeAttack = config.mode() == com.edwinc125.minuterush.config.GameMode.TIME_ATTACK;
 		int count = timeAttack ? GauntletRules.TIME_ATTACK_START_TASKS : config.gauntletTasks();
 		MatchDifficulty difficulty = config.effectiveDifficulty();
-		Picker picker = (slot, avoid) -> {
-			Predicate<TaskFactory.Selection> fits = selection -> !avoid.contains(selection.id())
-				&& possible.test(selection.id())
-				&& (timeAttack
-					? GauntletRules.allowedFrom(selection.id(), selection.difficulty(), slot,
-						GauntletRules.TIME_ATTACK_LATE_FROM)
-					: GauntletRules.allowedAt(selection.id(), selection.difficulty(), slot, count));
-			try {
-				return TaskFactory.nextMatching(level, random, Set.of(), avoid, false, fits,
-					timeAttack ? GauntletRules.timeAttackMix(slot, difficulty) : GauntletRules.mix(slot, difficulty));
-			} catch (IllegalArgumentException empty) {
-				// Nothing fits the slot's rules: take any task that is possible and not already in the list.
-				return TaskFactory.nextMatching(level, random, Set.of(), avoid, false,
-					selection -> possible.test(selection.id()) && !GauntletRules.timeSensitive(selection.id()), null);
+		Picker picker = new Picker() {
+			@Override
+			public TaskFactory.Selection pick(int slot, Set<String> avoid) {
+				return pickWith(slot, avoid, null);
+			}
+
+			@Override
+			public TaskFactory.Selection pickTier(int slot, Set<String> avoid,
+					com.edwinc125.minuterush.task.DifficultyMix.Tier tier) {
+				return pickWith(slot, avoid, tier);
+			}
+
+			private TaskFactory.Selection pickWith(int slot, Set<String> avoid,
+					com.edwinc125.minuterush.task.DifficultyMix.Tier tier) {
+				Predicate<TaskFactory.Selection> fits = selection -> !avoid.contains(selection.id())
+					&& possible.test(selection.id())
+					&& (timeAttack
+						? GauntletRules.allowedFrom(selection.id(), selection.difficulty(), slot,
+							GauntletRules.TIME_ATTACK_LATE_FROM)
+						: GauntletRules.allowedAt(selection.id(), selection.difficulty(), slot, count));
+				if (tier != null) {
+					return TaskFactory.nextMatching(level, random, Set.of(), avoid, false,
+						fits.and(selection -> com.edwinc125.minuterush.task.DifficultyMix.Tier.of(selection.difficulty()) == tier),
+						null);
+				}
+				try {
+					return TaskFactory.nextMatching(level, random, Set.of(), avoid, false, fits,
+						timeAttack ? GauntletRules.timeAttackMix(slot, difficulty) : GauntletRules.mix(slot, difficulty));
+				} catch (IllegalArgumentException empty) {
+					// Nothing fits the slot's rules: take any task that is possible and not already in the list.
+					return TaskFactory.nextMatching(level, random, Set.of(), avoid, false,
+						selection -> possible.test(selection.id()) && !GauntletRules.timeSensitive(selection.id()), null);
+				}
 			}
 		};
 		List<TaskFactory.Selection> tasks = new ArrayList<>();
@@ -634,11 +656,27 @@ final class GauntletRun {
 			avoid.add(selection.id());
 		}
 		String old = tasks.get(index).task().description();
-		TaskFactory.Selection replacement = picker.pick(index, avoid);
+		// Same difficulty tier as the old task, so a Hard task isn't swapped for an Easy one; one tier lower if none fits.
+		com.edwinc125.minuterush.task.DifficultyMix.Tier tier =
+			com.edwinc125.minuterush.task.DifficultyMix.Tier.of(tasks.get(index).difficulty());
+		TaskFactory.Selection replacement = null;
+		for (com.edwinc125.minuterush.task.DifficultyMix.Tier tryTier : GauntletRules.replacementTiers(tier)) {
+			try {
+				replacement = picker.pickTier(index, avoid, tryTier);
+				break;
+			} catch (IllegalArgumentException none) {
+				// Try the next tier down.
+			}
+		}
+		if (replacement == null) {
+			replacement = picker.pick(index, avoid);
+		}
 		tasks.set(index, replacement);
 		replaceVotes.remove(index);
+		boolean easier = com.edwinc125.minuterush.task.DifficultyMix.Tier.of(replacement.difficulty()).ordinal() < tier.ordinal();
 		host.broadcast(Component.literal(reason + ": \"" + old + "\" is replaced with \""
-			+ replacement.task().description() + "\" for everyone who hasn't done it.").withStyle(ChatFormatting.YELLOW));
+			+ replacement.task().description() + "\" for everyone who hasn't done it"
+			+ (easier ? " (no other task as hard fits this arena)." : ".")).withStyle(ChatFormatting.YELLOW));
 		for (Set<Integer> started : begun.values()) {
 			started.remove(index);
 		}

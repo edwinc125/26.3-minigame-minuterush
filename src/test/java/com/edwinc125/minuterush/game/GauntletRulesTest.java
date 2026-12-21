@@ -96,4 +96,12 @@ class GauntletRulesTest {
 		assertTrue(GauntletRules.allowedFrom("kill-zombie", TaskDifficulty.EASY, 6, GauntletRules.TIME_ATTACK_LATE_FROM));
 		assertFalse(GauntletRules.allowedFrom("hit-player", TaskDifficulty.SIMPLE, 30, GauntletRules.TIME_ATTACK_LATE_FROM));
 	}
+
+	@Test
+	void replacementsKeepTheTierOrGoOneLower() {
+		assertEquals(List.of(DifficultyMix.Tier.HARD, DifficultyMix.Tier.MEDIUM),
+			GauntletRules.replacementTiers(DifficultyMix.Tier.HARD));
+		assertEquals(List.of(DifficultyMix.Tier.SIMPLE_OR_EASY),
+			GauntletRules.replacementTiers(DifficultyMix.Tier.SIMPLE_OR_EASY));
+	}
 }

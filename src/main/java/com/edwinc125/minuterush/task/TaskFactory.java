@@ -711,7 +711,7 @@ public final class TaskFactory {
 				variants.add(item);
 				String woodName = wood.replace('_', '-');
 				candidates.add(new Selection("craft-wood-" + woodName + ":" + kind.replace('_', '-'),
-					new CraftItemTask(item, "Craft", wood.replace('_', ' ') + " wood " + label),
+					new CraftItemTask(item),
 					0.10, "crafting"));
 			}
 			String prompt = kind.equals("stairs") ? "Craft wooden stairs of any type"
