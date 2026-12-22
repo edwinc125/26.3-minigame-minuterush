@@ -1,0 +1,45 @@
+{
+  "type": "minecraft:multi_action",
+  "title": "Minute Rush",
+  "pause": false,
+  "after_action": "close",
+  "columns": 1,
+  "actions": [
+    {
+      "label": "Watch a player",
+      "tooltip": "For spectators: jump to a player in the match",
+      "width": 150,
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "minute-rush spectate"
+      }
+    },
+    {
+      "label": "Task list",
+      "tooltip": "Your Gauntlet or Time Attack tasks",
+      "width": 150,
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "minute-rush tasks"
+      }
+    },
+    {
+      "label": "Stats and records",
+      "tooltip": "Wins, best times and best scores",
+      "width": 150,
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "minute-rush stats"
+      }
+    },
+    {
+      "label": "Match settings",
+      "tooltip": "The settings book",
+      "width": 150,
+      "action": {
+        "type": "minecraft:run_command",
+        "command": "minute-rush config"
+      }
+    }
+  ]
+}

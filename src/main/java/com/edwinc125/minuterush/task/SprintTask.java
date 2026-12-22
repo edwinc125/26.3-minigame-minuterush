@@ -31,4 +31,9 @@ public final class SprintTask implements MinuteRushTask {
 		ticks.put(player.getUUID(), current);
 		return current >= seconds * 20;
 	}
+
+	@Override
+	public TaskProgress progress(ServerPlayer player) {
+		return TaskProgress.of(ticks.getOrDefault(player.getUUID(), 0) / 20.0, seconds, "seconds");
+	}
 }

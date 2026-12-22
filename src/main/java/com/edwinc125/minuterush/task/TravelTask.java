@@ -45,11 +45,22 @@ public final class TravelTask implements MinuteRushTask {
 			begin(player);
 			start = starts.get(player.getUUID());
 		}
+		return travelled(player, start) >= distance;
+	}
+
+	@Override
+	public TaskProgress progress(ServerPlayer player) {
+		double[] start = starts.get(player.getUUID());
+		return start == null ? null : TaskProgress.of(travelled(player, start), (int) distance, "blocks");
+	}
+
+	/** Blocks from the start: straight-line, or along the task's direction. */
+	private double travelled(ServerPlayer player, double[] start) {
 		double deltaX = player.getX() - start[0];
 		double deltaZ = player.getZ() - start[1];
 		if ("any direction".equals(direction)) {
-			return Math.hypot(deltaX, deltaZ) >= distance;
+			return Math.hypot(deltaX, deltaZ);
 		}
-		return deltaX * directionX + deltaZ * directionZ >= distance;
+		return deltaX * directionX + deltaZ * directionZ;
 	}
 }

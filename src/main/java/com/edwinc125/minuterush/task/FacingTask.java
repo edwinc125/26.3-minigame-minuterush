@@ -59,4 +59,9 @@ public final class FacingTask implements MinuteRushTask {
 		held.put(player.getUUID(), Math.min(ticks, HOLD_TICKS));
 		return ticks >= HOLD_TICKS;
 	}
+
+	@Override
+	public TaskProgress progress(ServerPlayer player) {
+		return TaskProgress.of(held.getOrDefault(player.getUUID(), 0) / 20.0, HOLD_TICKS / 20, "seconds");
+	}
 }

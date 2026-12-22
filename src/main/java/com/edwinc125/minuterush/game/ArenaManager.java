@@ -692,6 +692,11 @@ public final class ArenaManager {
 			Set.of(), player.getYRot(), player.getXRot(), true);
 	}
 
+	/** Whether the player is in the match world right now. */
+	public boolean isInArena(ServerPlayer player) {
+		return ready && player.level() == matchLevel();
+	}
+
 	public boolean isSpectator(ServerPlayer player) {
 		return spectators.contains(player.getUUID());
 	}

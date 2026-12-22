@@ -205,6 +205,10 @@ public final class MinuteRushMod implements ModInitializer {
 			}
 			return InteractionResult.PASS;
 		});
+		// The winner's fireworks are only for show.
+		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
+			game == null || game.state() != com.edwinc125.minuterush.game.MatchState.MATCH_OVER
+				|| !source.is(net.minecraft.world.damagesource.DamageTypes.FIREWORKS));
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
 			game == null || !(entity instanceof ServerPlayer target)
 				|| !(source.getEntity() instanceof ServerPlayer attacker)

@@ -1,5 +1,6 @@
 package com.edwinc125.minuterush.game;
 
+import com.edwinc125.minuterush.config.ConfigFile;
 import com.edwinc125.minuterush.config.MinuteRushConfig;
 import com.edwinc125.minuterush.task.MinuteRushTask;
 import com.edwinc125.minuterush.task.TaskFactory;
@@ -33,6 +34,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 public final class MinuteRushGame {
 	private final MinecraftServer server;
 	private MinuteRushConfig config;
+	private final ConfigFile configFile;
 	private final Map<UUID, Integer> scores = new HashMap<>();
 	private final java.util.Set<UUID> participants = new java.util.HashSet<>();
 	private final java.util.Set<UUID> lobbyReady = new java.util.HashSet<>();
@@ -109,7 +111,12 @@ public final class MinuteRushGame {
 	private int intermissionTicks;
 	/** Seconds players stay in the arena after the match is won, before being sent back to the lobby. */
 	private static final int MATCH_END_DELAY_SECONDS = 5;
+	/** Everyone can use the Ready item; /minute-rush start is for operators only. */
+	private static final String PLAY_AGAIN = "Back in the lobby, right click READY TO PLAY to play again.";
 	private int matchOverTicks;
+	private final WinnerFireworks fireworks = new WinnerFireworks();
+	/** New records and personal bests from the run that just ended, told to players with the result. */
+	private final List<Runnable> recordNews = new java.util.ArrayList<>();
 	/** How long the current match end lasts, for the return countdown: longer after a Gauntlet, with more to read. */
 	private int matchEndSeconds = MATCH_END_DELAY_SECONDS;
 	/** The Gauntlet being played, from its first task until the match returns to the lobby; null otherwise. */
@@ -179,12 +186,9 @@ public final class MinuteRushGame {
 		BossEvent.BossBarColor.BLUE, BossEvent.BossBarOverlay.PROGRESS);
 
 	public MinuteRushGame(MinecraftServer server) {
-		this(server, MinuteRushConfig.DEFAULT);
-	}
-
-	public MinuteRushGame(MinecraftServer server, MinuteRushConfig config) {
 		this.server = server;
-		this.config = config;
+		this.configFile = new ConfigFile(configFolder().resolve("settings.properties"));
+		this.config = configFile.load();
 		this.arena = new ArenaManager(server);
 		arena.enterLobbyDifficulty();
 	}
@@ -218,51 +222,56 @@ public final class MinuteRushGame {
 	}
 
 	public void setTargetScore(int targetScore) {
-		config = config.withTargetScore(targetScore);
+		changeConfig(config.withTargetScore(targetScore));
 	}
 
 	public void setRoundDurationSeconds(int roundDurationSeconds) {
-		config = config.withRoundDurationSeconds(roundDurationSeconds);
+		changeConfig(config.withRoundDurationSeconds(roundDurationSeconds));
 	}
 
 	public void setDifficulty(com.edwinc125.minuterush.task.MatchDifficulty difficulty) {
-		config = config.withDifficulty(difficulty);
+		changeConfig(config.withDifficulty(difficulty));
 	}
 
 	public void setPvp(boolean pvp) {
-		config = config.withPvp(pvp);
+		changeConfig(config.withPvp(pvp));
 	}
 
 	public void setComeback(boolean comeback) {
-		config = config.withComeback(comeback);
+		changeConfig(config.withComeback(comeback));
 	}
 
 	public void setDoublePoints(boolean doublePoints) {
-		config = config.withDoublePoints(doublePoints);
+		changeConfig(config.withDoublePoints(doublePoints));
 	}
 
 	public void setMode(com.edwinc125.minuterush.config.GameMode mode) {
-		config = config.withMode(mode);
+		changeConfig(config.withMode(mode));
 	}
 
 	public void setGauntletTasks(int tasks) {
-		config = config.withGauntletTasks(tasks);
+		changeConfig(config.withGauntletTasks(tasks));
 	}
 
 	public void setBonusAwards(boolean on) {
-		config = config.withBonusAwards(on);
+		changeConfig(config.withBonusAwards(on));
 	}
 
 	public void setTimeAttackMinutes(int minutes) {
-		config = config.withTimeAttackMinutes(minutes);
+		changeConfig(config.withTimeAttackMinutes(minutes));
 	}
 
 	public void setGauntletMinutes(int minutes) {
-		config = config.withGauntletMinutes(minutes);
+		changeConfig(config.withGauntletMinutes(minutes));
 	}
 
 	public void setGauntletAnyOrder(boolean anyOrder) {
-		config = config.withGauntletAnyOrder(anyOrder);
+		changeConfig(config.withGauntletAnyOrder(anyOrder));
+	}
+
+	private void changeConfig(MinuteRushConfig changed) {
+		config = changed;
+		configFile.save(changed);
 	}
 
 	/** Right click on the task list item opens the task list book. */
@@ -334,12 +343,15 @@ public final class MinuteRushGame {
 			}
 			arena.addSpectator(player);
 			player.sendSystemMessage(Component.literal("A match is in progress; you are now a spectator."));
+			if (state != MatchState.PREPARING_ARENA) {
+				player.sendSystemMessage(SpectatorMenu.hint());
+			}
 			return;
 		}
 		lobbyReady.remove(player.getUUID());
 		LobbyItems.apply(player, false, lobbySpectators.contains(player.getUUID()));
 		ScoreboardDisplay.refresh(server, this);
-		player.sendSystemMessage(Component.literal("Minute Rush: use /minute-rush start when everyone is ready."));
+		player.sendSystemMessage(Component.literal("Minute Rush: right click the green READY TO PLAY item when you're ready."));
 	}
 
 	public boolean isMatchInProgress() {
@@ -464,6 +476,11 @@ public final class MinuteRushGame {
 			tickSettingTitles();
 			if (arena.ready()) {
 				arena.placeParticipants(config);
+				for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+					if (arena.isSpectator(player)) {
+						player.sendSystemMessage(SpectatorMenu.hint());
+					}
+				}
 				state = MatchState.PRE_GAME_COUNTDOWN;
 				countdownTicks = config.preGameCountdownSeconds() * 20;
 				awaitingArrival = true;
@@ -646,6 +663,7 @@ public final class MinuteRushGame {
 		resumeAfterEmptyMatch();
 		clearCategoryTest();
 		clearRun();
+		fireworks.stop();
 		clearPlayerInteractionGlow();
 		arena.restoreLobbyState();
 		cleanupPending = arena.cleanupActive();
@@ -1005,10 +1023,14 @@ public final class MinuteRushGame {
 
 	private TriviaHistory triviaHistory() {
 		if (triviaHistory == null) {
-			triviaHistory = new TriviaHistory(server.getServerDirectory().resolve("config").resolve("minuterush")
-				.resolve("trivia-history.txt"));
+			triviaHistory = new TriviaHistory(configFolder().resolve("trivia-history.txt"));
 		}
 		return triviaHistory;
+	}
+
+	/** Where the settings and trivia history are kept. */
+	private java.nio.file.Path configFolder() {
+		return server.getServerDirectory().resolve("config").resolve("minuterush");
 	}
 
 	private void startDoubleCue() {
@@ -1067,11 +1089,21 @@ public final class MinuteRushGame {
 			return;
 		}
 		for (ServerPlayer player : activePlayers()) {
+			com.edwinc125.minuterush.task.TaskProgress progress = state == MatchState.ROUND_ACTIVE && task != null
+				? task.progress(player) : null;
 			Standings.Line line = Standings.line(participantScores, playerNames, player.getUUID());
 			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
-				standingsText(line, streak, comebackPlayers.contains(player.getUUID())
-					&& state == MatchState.ROUND_ACTIVE)));
+				progressPrefix(progress).append(standingsText(line, streak,
+					comebackPlayers.contains(player.getUUID()) && state == MatchState.ROUND_ACTIVE))));
 		}
+	}
+
+	/** "3/8 oak logs | " ahead of the standings while on a counted task; empty otherwise. */
+	static MutableComponent progressPrefix(com.edwinc125.minuterush.task.TaskProgress progress) {
+		MutableComponent text = Component.empty();
+		return progress == null ? text
+			: text.append(Component.literal(progress.text()).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
+				.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY));
 	}
 
 	/**
@@ -1383,6 +1415,7 @@ public final class MinuteRushGame {
 	}
 
 	private void tickMatchOver() {
+		fireworks.tick(server, random);
 		if (reveal != null) {
 			arena.holdFrozen();
 			reveal.tick();
@@ -1397,6 +1430,7 @@ public final class MinuteRushGame {
 			return;
 		}
 		clearRun();
+		fireworks.stop();
 		arena.restoreLobbyState();
 		cleanupPending = arena.cleanupActive();
 		state = MatchState.IDLE;
@@ -1414,6 +1448,7 @@ public final class MinuteRushGame {
 		List<String> names = new java.util.ArrayList<>();
 		List<String> scoreParts = new java.util.ArrayList<>();
 		List<String> matchWinners = new java.util.ArrayList<>();
+		List<UUID> matchWinnerIds = new java.util.ArrayList<>();
 		boolean anyComeback = false;
 		for (ServerPlayer winner : winners) {
 			boolean comeback = comebackPlayers.contains(winner.getUUID());
@@ -1429,6 +1464,7 @@ public final class MinuteRushGame {
 				: name + " " + newScore + "/" + config.targetScore() + bonus);
 			if (newScore >= config.targetScore()) {
 				matchWinners.add(name);
+				matchWinnerIds.add(winner.getUUID());
 			}
 		}
 		String who = WinnerNames.join(names) + " " + WinnerNames.verb(names);
@@ -1452,10 +1488,11 @@ public final class MinuteRushGame {
 			state = MatchState.MATCH_OVER;
 			matchOverTicks = MATCH_END_DELAY_SECONDS * 20;
 			task = null;
+			celebrate(matchWinnerIds);
 			playSound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
 			title(matchWho + " the match!", "Returning to lobby in " + MATCH_END_DELAY_SECONDS + "s");
 			server.getPlayerList().broadcastSystemMessage(Component.literal(
-				matchWho + " the match! Use /minute-rush start to play again."), false);
+				matchWho + " the match! " + PLAY_AGAIN), false);
 			clearPlayerInteractionGlow();
 			clearComebackEffects();
 			refreshStreakGlow();
@@ -1631,6 +1668,8 @@ public final class MinuteRushGame {
 		state = MatchState.MATCH_OVER;
 		matchEndSeconds = GauntletRules.MATCH_END_SECONDS;
 		matchOverTicks = matchEndSeconds * 20;
+		// Before the Bonus Awards, whose random points would make scores hard to compare.
+		recordRuns(result);
 		if (run.timeAttack() && config.bonusAwards()) {
 			reveal = run.bonusReveal(random, matchTicks);
 			if (reveal != null) {
@@ -1670,8 +1709,11 @@ public final class MinuteRushGame {
 		for (Component line : run.standingsLines(true)) {
 			server.getPlayerList().broadcastSystemMessage(line, false);
 		}
-		server.getPlayerList().broadcastSystemMessage(Component.literal("Use /minute-rush start to play again.")
+		server.getPlayerList().broadcastSystemMessage(Component.literal(PLAY_AGAIN)
 			.withStyle(ChatFormatting.GRAY), false);
+		recordNews.forEach(Runnable::run);
+		recordNews.clear();
+		celebrate(result.winners());
 		// Nobody won, so a time's-up bell rather than the win fanfare.
 		playSound(names.isEmpty() ? SoundEvents.BELL_BLOCK : SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
 		removeTaskListItems();
@@ -1679,7 +1721,125 @@ public final class MinuteRushGame {
 		updatePresentation();
 	}
 
+	/** Fireworks for the match winners, and the match goes into everyone's stats. Solo matches aren't counted. */
+	private void celebrate(List<UUID> winners) {
+		fireworks.start(winners);
+		if (participants.size() > 1) {
+			Map<UUID, String> played = new HashMap<>();
+			for (UUID id : participants) {
+				played.put(id, playerNames.getOrDefault(id, "?"));
+			}
+			stats().matchFinished(config.mode(), played, winners);
+		}
+	}
+
+	/** Saves best runs: the finish time of whoever finished a Gauntlet, or everyone's Time Attack score. */
+	private void recordRuns(GauntletRun.Result result) {
+		recordNews.clear();
+		RecordCategory category = RecordCategory.of(config);
+		if (category == null) {
+			return;
+		}
+		for (UUID id : run.timeAttack() ? List.copyOf(participants) : result.timeUp() ? List.<UUID>of() : result.winners()) {
+			long value = run.timeAttack() ? run.points(id) : run.finishTicks(id);
+			if (value <= 0) {
+				continue;
+			}
+			String name = playerNames.getOrDefault(id, "?");
+			PlayerStats.Outcome outcome = stats().runFinished(category, id, name, value);
+			if (outcome.serverRecord()) {
+				String before = outcome.previous() == null ? "" : " (was " + category.show(outcome.previous().value())
+					+ " by " + outcome.previous().name() + ")";
+				Component news = Component.literal("NEW RECORD! ").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)
+					.append(Component.literal(name + ": " + category.show(value) + before + " - " + category.label())
+						.withStyle(style -> style.withBold(false).withColor(ChatFormatting.YELLOW)));
+				recordNews.add(() -> server.getPlayerList().broadcastSystemMessage(news, false));
+			} else if (outcome.personalBest()) {
+				Component news = Component.literal("New personal best: " + category.show(value) + "!")
+					.withStyle(ChatFormatting.GREEN);
+				recordNews.add(() -> {
+					ServerPlayer player = server.getPlayerList().getPlayer(id);
+					if (player != null) player.sendSystemMessage(news);
+				});
+			}
+		}
+	}
+
+	private PlayerStats stats() {
+		return server.overworld().getDataStorage().computeIfAbsent(PlayerStats.TYPE);
+	}
+
+	/** The pages of the stats book for this player. */
+	public List<Component> statsPages(ServerPlayer player) {
+		return StatsBook.pages(stats(), player.getUUID());
+	}
+
+	/** Opens the list of players to watch. Returns why not, or null when it opened. */
+	public String openSpectatorMenu(ServerPlayer player) {
+		String refusal = watchRefusal(player);
+		if (refusal != null) {
+			return refusal;
+		}
+		List<SpectatorMenu.Target> targets = watchable().stream().map(target -> run != null
+			? new SpectatorMenu.Target(target.getGameProfile().name(), run.place(target.getUUID()),
+				run.scoreText(target.getUUID()))
+			: new SpectatorMenu.Target(target.getGameProfile().name(), roundPlace(target.getUUID()),
+				String.valueOf(score(target.getUUID())))).toList();
+		SpectatorMenu.open(player, targets);
+		return null;
+	}
+
+	/** Moves a spectator next to a match player. Returns why not, or null when they moved. */
+	public String watch(ServerPlayer player, String name) {
+		String refusal = watchRefusal(player);
+		if (refusal != null) {
+			return refusal;
+		}
+		for (ServerPlayer target : watchable()) {
+			if (target.getGameProfile().name().equalsIgnoreCase(name)) {
+				// Leave anyone they are looking through the eyes of, or the camera would stay there.
+				player.setCamera(player);
+				// Three blocks behind and a little above, looking the same way.
+				double yaw = Math.toRadians(target.getYRot());
+				player.teleportTo(target.level(), target.getX() + Math.sin(yaw) * 3, target.getY() + 1.5,
+					target.getZ() - Math.cos(yaw) * 3, Set.of(), target.getYRot(), 15.0f, true);
+				return null;
+			}
+		}
+		return name + " isn't playing in this match.";
+	}
+
+	public List<String> watchableNames() {
+		return watchable().stream().map(player -> player.getGameProfile().name()).toList();
+	}
+
+	/** Only spectators may jump around: match players would get free teleports. */
+	private String watchRefusal(ServerPlayer player) {
+		if (!arena.isSpectator(player)) {
+			return "Only spectators can do this, during a match.";
+		}
+		if (!arena.isInArena(player) || watchable().isEmpty()) {
+			return "There is nobody to watch yet.";
+		}
+		return null;
+	}
+
+	/** Match players in the arena, best placed first. */
+	private List<ServerPlayer> watchable() {
+		java.util.function.ToIntFunction<ServerPlayer> place = player -> run != null ? run.place(player.getUUID())
+			: roundPlace(player.getUUID());
+		return activePlayers().stream().filter(arena::isInArena)
+			.sorted(java.util.Comparator.comparingInt(place)
+				.thenComparing(player -> player.getGameProfile().name())).toList();
+	}
+
+	/** A player's place in Minute Rush: 1 + the players with more points. */
+	private int roundPlace(UUID player) {
+		return 1 + (int) participants.stream().filter(other -> score(other) > score(player)).count();
+	}
+
 	private void clearRun() {
+		recordNews.clear();
 		if (reveal != null) {
 			reveal = null;
 			arena.release();

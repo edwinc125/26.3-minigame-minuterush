@@ -39,6 +39,12 @@ public final class SpinTask implements MinuteRushTask {
 		return spin.turn(player.getYRot(), clockwise) >= turns * 360.0f;
 	}
 
+	@Override
+	public TaskProgress progress(ServerPlayer player) {
+		Spin spin = spins.get(player.getUUID());
+		return spin == null ? null : TaskProgress.of(spin.degrees / 360.0, turns, "turns");
+	}
+
 	/** Degrees turned in the asked direction, never below zero. */
 	static final class Spin {
 		private float lastYaw;
