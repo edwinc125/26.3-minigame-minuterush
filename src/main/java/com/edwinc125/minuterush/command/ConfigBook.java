@@ -118,24 +118,8 @@ public final class ConfigBook {
 				.withColor(ChatFormatting.DARK_BLUE)
 				.withClickEvent(new ClickEvent.ChangePage(MODE_PAGE))
 				.withHoverEvent(new HoverEvent.ShowText(Component.literal("Change game mode")))));
-		if (config.mode() == GameMode.GAUNTLET) {
-			page.append(summary("Difficulty", difficultySummary(config), DIFFICULTY_PAGE))
-				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
-				.append(summary("Tasks", String.valueOf(config.gauntletTasks()), TASKS_PAGE))
-				.append(summary("Layout", config.gauntletAnyOrder() ? "Any order" : "In order", LAYOUT_PAGE))
-				.append(summary("Time limit", config.gauntletMinutes() + " min", TIME_LIMIT_PAGE));
-		} else if (config.mode() == GameMode.TIME_ATTACK) {
-			page.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
-				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
-				.append(summary("Time limit", config.timeAttackMinutes() + " min", TIME_LIMIT_PAGE))
-				.append(summary("Comeback help", config.comeback() ? "On" : "Off", COMEBACK_PAGE))
-				.append(summary("Bonus Awards", config.bonusAwards() ? "On" : "Off", BONUS_AWARDS_PAGE));
-		} else {
-			page.append(summary("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE))
-				.append(summary("PvP", config.pvp() ? "On" : "Off", PVP_PAGE))
-				.append(summary("Points to win", String.valueOf(config.targetScore()), POINTS_PAGE))
-				.append(summary("Time per round", config.roundDurationSeconds() + "s", TIME_PAGE))
-				.append(summary("Bonuses", bonusesSummary(config), BONUSES_PAGE));
+		for (Setting setting : settings(config)) {
+			page.append(summary(setting.label(), setting.value(), setting.page()));
 		}
 		if (locked) {
 			page.append(Component.literal("Locked during a match.").withStyle(ChatFormatting.DARK_RED));
@@ -143,6 +127,38 @@ public final class ConfigBook {
 			page.append(Component.literal("Click a setting to change it.").withStyle(ChatFormatting.DARK_GRAY));
 		}
 		return page;
+	}
+
+	/** One line of the overview: a setting's name, its value, and the page that changes it. */
+	private record Setting(String label, String value, int page) {}
+
+	/** The current mode's settings, in the order the overview lists them. */
+	private static List<Setting> settings(MinuteRushConfig config) {
+		String pvp = config.pvp() ? "On" : "Off";
+		if (config.mode() == GameMode.GAUNTLET) {
+			return List.of(new Setting("Difficulty", difficultySummary(config), DIFFICULTY_PAGE),
+				new Setting("PvP", pvp, PVP_PAGE),
+				new Setting("Tasks", String.valueOf(config.gauntletTasks()), TASKS_PAGE),
+				new Setting("Layout", config.gauntletAnyOrder() ? "Any order" : "In order", LAYOUT_PAGE),
+				new Setting("Time limit", config.gauntletMinutes() + " min", TIME_LIMIT_PAGE));
+		}
+		if (config.mode() == GameMode.TIME_ATTACK) {
+			return List.of(new Setting("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE),
+				new Setting("PvP", pvp, PVP_PAGE),
+				new Setting("Time limit", config.timeAttackMinutes() + " min", TIME_LIMIT_PAGE),
+				new Setting("Comeback help", config.comeback() ? "On" : "Off", COMEBACK_PAGE),
+				new Setting("Bonus Awards", config.bonusAwards() ? "On" : "Off", BONUS_AWARDS_PAGE));
+		}
+		return List.of(new Setting("Difficulty", capitalize(config.difficulty().id()), DIFFICULTY_PAGE),
+			new Setting("PvP", pvp, PVP_PAGE),
+			new Setting("Points to win", String.valueOf(config.targetScore()), POINTS_PAGE),
+			new Setting("Time per round", config.roundDurationSeconds() + "s", TIME_PAGE),
+			new Setting("Bonuses", bonusesSummary(config), BONUSES_PAGE));
+	}
+
+	/** The current mode's settings as "Name: Value" lines, e.g. for the lobby sidebar. */
+	public static List<String> settingLines(MinuteRushConfig config) {
+		return settings(config).stream().map(setting -> setting.label() + ": " + setting.value()).toList();
 	}
 
 	/** The difficulty as played: Gauntlet has no progressive, so it shows Medium there. */

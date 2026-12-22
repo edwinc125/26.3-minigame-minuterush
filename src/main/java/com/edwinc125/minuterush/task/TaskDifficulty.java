@@ -110,7 +110,7 @@ public enum TaskDifficulty {
 	private static final Set<String> MEDIUM_IDS = Set.of(
 		// Iron, gold and redstone
 		"milk-cow", "drink-milk",
-		"use-bucket", "use-shears", "use-flint-and-steel", "use-compass", "use-map", "use-shield",
+		"use-bucket", "use-shears", "use-flint-and-steel", "use-map", "use-shield",
 		"block-attack-shield", "light-campfire", "fire-crossbow",
 		// String, slime and other uncommon drops
 		"shoot-bow", "use-fishing-rod", "use-lead", "climb-scaffolding", "eat-pufferfish", "eat-poisonous-potato",

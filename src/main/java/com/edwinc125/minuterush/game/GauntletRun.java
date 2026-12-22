@@ -1141,7 +1141,8 @@ final class GauntletRun {
 				titleAll(Component.literal("Time's up!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
 					Component.literal("And now... the Bonus Awards!").withStyle(ChatFormatting.LIGHT_PURPLE),
 					INTRO_TICKS);
-				soundAll(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+				// A bell for "time's up", so it doesn't sound like the win fanfare that ends the reveal.
+				soundAll(SoundEvents.BELL_BLOCK, 1.0f, 1.0f);
 				host.broadcast(Component.literal("Time's up! And now... the Bonus Awards!")
 					.withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
 				showStandings("Before the awards:", false);
@@ -1186,7 +1187,7 @@ final class GauntletRun {
 			titleAll(Component.literal(WinnerNames.join(names) + "!").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
 				Component.literal(result.award().valueText(result.value()) + " (" + points + ")")
 					.withStyle(ChatFormatting.WHITE), WINNER_TICKS);
-			soundAll(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f);
+			soundAll(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.6f);
 			host.broadcast(Component.literal("Bonus Award: ").withStyle(ChatFormatting.LIGHT_PURPLE)
 				.append(Component.literal(result.award().title).withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD))
 				.append(Component.literal(" (" + result.award().description.toLowerCase(java.util.Locale.ROOT) + ") goes to ")

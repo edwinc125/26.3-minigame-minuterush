@@ -34,12 +34,14 @@ final class PersonalSidebar {
 			? lines.subList(0, GauntletRules.MAX_SIDEBAR_LINES) : lines;
 		Shown old = shown.get(player.getUUID());
 		Objective objective = objective(title);
+		if (old != null && !old.title().equals(title)) {
+			// Re-add it rather than rename it: some clients only read the title when the objective is added.
+			player.connection.send(new ClientboundSetObjectivePacket(objective, ClientboundSetObjectivePacket.METHOD_REMOVE));
+			old = null;
+		}
 		if (old == null) {
 			player.connection.send(new ClientboundSetObjectivePacket(objective, ClientboundSetObjectivePacket.METHOD_ADD));
 			player.connection.send(new ClientboundSetDisplayObjectivePacket(DisplaySlot.SIDEBAR, objective));
-		} else if (!old.title().equals(title)) {
-			player.connection.send(new ClientboundSetObjectivePacket(objective,
-				ClientboundSetObjectivePacket.METHOD_CHANGE));
 		}
 		for (int i = 0; i < capped.size(); i++) {
 			if (old == null || i >= old.lines().size() || !old.lines().get(i).equals(capped.get(i))) {

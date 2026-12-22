@@ -407,7 +407,6 @@ public final class TaskFactory {
 			Items.LAVA_BUCKET);
 		itemUse(candidates, "use-lead", "Use a lead", "use:lead", Items.LEAD);
 		itemUse(candidates, "use-map", "Make a new map (use an empty map)", null, Items.MAP);
-		itemUse(candidates, "use-compass", "Use a compass", "use:compass", Items.COMPASS);
 		event(candidates, "use-shield", "use:shield", "Raise a shield");
 		event(candidates, "break-leaves", "block:break:leaves", "Break leaves");
 		event(candidates, "break-torch", "block:break:torch", "Break a torch");

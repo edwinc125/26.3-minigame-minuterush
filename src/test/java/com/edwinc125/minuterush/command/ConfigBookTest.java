@@ -170,4 +170,21 @@ class ConfigBookTest {
 		}
 		return text.toString();
 	}
+
+	@Test
+	void settingLinesFollowTheMode() {
+		MinuteRushConfig rush = MinuteRushConfig.DEFAULT;
+		List<String> lines = ConfigBook.settingLines(rush);
+		assertEquals(5, lines.size());
+		assertTrue(lines.contains("Points to win: " + rush.targetScore()));
+		assertTrue(lines.contains("Time per round: " + rush.roundDurationSeconds() + "s"));
+
+		MinuteRushConfig gauntlet = rush.withMode(com.edwinc125.minuterush.config.GameMode.GAUNTLET);
+		assertTrue(ConfigBook.settingLines(gauntlet).contains("Tasks: " + gauntlet.gauntletTasks()));
+		assertTrue(ConfigBook.settingLines(gauntlet).contains("Difficulty: " + ConfigBook.difficultySummary(gauntlet)));
+
+		MinuteRushConfig timeAttack = rush.withMode(com.edwinc125.minuterush.config.GameMode.TIME_ATTACK)
+			.withBonusAwards(false);
+		assertTrue(ConfigBook.settingLines(timeAttack).contains("Bonus Awards: Off"));
+	}
 }
