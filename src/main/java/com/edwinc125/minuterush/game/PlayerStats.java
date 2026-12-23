@@ -83,7 +83,10 @@ final class PlayerStats extends SavedData {
 		setDirty();
 	}
 
-	/** Saves a run if it is the player's best in its category, and says what it improved. */
+	/**
+	 * Saves a run if it is the player's best in its category, and says what it improved. Call only for matches with at
+	 * least two players.
+	 */
 	Outcome runFinished(RecordCategory category, UUID player, String name, long value) {
 		Best record = record(category);
 		Entry old = entry(player, name);

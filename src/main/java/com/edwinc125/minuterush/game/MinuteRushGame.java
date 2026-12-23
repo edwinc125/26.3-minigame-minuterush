@@ -1733,11 +1733,14 @@ public final class MinuteRushGame {
 		}
 	}
 
-	/** Saves best runs: the finish time of whoever finished a Gauntlet, or everyone's Time Attack score. */
+	/**
+	 * Saves best runs: the finish time of whoever finished a Gauntlet, or everyone's Time Attack score.
+	 * Solo matches aren't counted.
+	 */
 	private void recordRuns(GauntletRun.Result result) {
 		recordNews.clear();
 		RecordCategory category = RecordCategory.of(config);
-		if (category == null) {
+		if (category == null || participants.size() < 2) {
 			return;
 		}
 		for (UUID id : run.timeAttack() ? List.copyOf(participants) : result.timeUp() ? List.<UUID>of() : result.winners()) {

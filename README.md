@@ -135,7 +135,7 @@ Set the mode with `/minute-rush config mode time-attack` or the settings book. I
 
 - **Progress.** On a task that counts something (items collected, blocks travelled, jumps, seconds held), the action bar starts with how far you are, e.g. `3/8 oak logs`. In an any-order Gauntlet the count is shown beside each task you have started on the sidebar instead.
 - **Stats.** Matches and wins are counted per mode, for matches with at least two players that were played to the end. They are saved with the world.
-- **Records.** The best Gauntlet time and Time Attack score are kept for each set of comparable settings: number of tasks, difficulty and layout for a Gauntlet, time limit and difficulty for Time Attack. Solo runs count. Time Attack scores are taken before the Bonus Awards. A new server record is announced to everyone at the end of the match, a personal best only to its player.
+- **Records.** The best Gauntlet time and Time Attack score are kept for each set of comparable settings: number of tasks, difficulty and layout for a Gauntlet, time limit and difficulty for Time Attack. Solo runs don't count. Time Attack scores are taken before the Bonus Awards. A new server record is announced to everyone at the end of the match, a personal best only to its player.
 - **Fireworks** go off around the winner when the match ends. They hurt nobody.
 - **Spectating.** Spectators get a [Watch a player] button in chat. The Quick Actions key (G by default) opens a Minute Rush menu with the same option, the task list, stats and settings. Minecraft hides the hotbar in spectator mode, so this can't be an item.
 

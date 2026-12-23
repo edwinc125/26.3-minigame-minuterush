@@ -31,7 +31,7 @@ final class StatsBook {
 		}
 		if (categories.isEmpty()) {
 			pages.add(heading("Records").append(note("None yet. Finish a Gauntlet or a Time Attack to set one."
-				+ " Solo runs count.")));
+				+ " Solo runs don't count.")));
 		}
 		return pages;
 	}
