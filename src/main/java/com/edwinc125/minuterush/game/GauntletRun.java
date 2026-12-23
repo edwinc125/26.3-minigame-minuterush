@@ -907,9 +907,15 @@ final class GauntletRun {
 			if (done && fold) {
 				continue;
 			}
-			lines.add(Component.literal(done ? "✔ " : "✘ ").withStyle(done ? ChatFormatting.GREEN : ChatFormatting.RED)
+			MutableComponent line = Component.literal(done ? "✔ " : "✘ ")
+				.withStyle(done ? ChatFormatting.GREEN : ChatFormatting.RED)
 				.append(Component.literal(labels.get(i)).withStyle(done ? ChatFormatting.DARK_GRAY
-					: MinuteRushGame.taskColor(tasks.get(i).difficulty()))));
+					: MinuteRushGame.taskColor(tasks.get(i).difficulty())));
+			com.edwinc125.minuterush.task.TaskProgress counted = done ? null : progressOn(player, i);
+			if (counted != null && counted.done() > 0) {
+				line.append(Component.literal(" " + counted.count()).withStyle(ChatFormatting.GREEN));
+			}
+			lines.add(line);
 		}
 		return lines;
 	}
@@ -951,7 +957,7 @@ final class GauntletRun {
 	}
 
 	/** "4/10" in a Gauntlet, "12 pts" in Time Attack. */
-	private String scoreText(UUID player) {
+	String scoreText(UUID player) {
 		return timeAttack ? progress.points(player) + " pts" : progress.done(player) + "/" + tasks.size();
 	}
 
@@ -1003,6 +1009,21 @@ final class GauntletRun {
 		};
 	}
 
+	/** Progress on the one task the player is on; in any order the sidebar shows it beside each task instead. */
+	private com.edwinc125.minuterush.task.TaskProgress currentProgress(UUID id) {
+		int current = progress.current(id);
+		return anyOrder || current < 0 || !hasBegun(id, current) ? null : progressOn(id, current);
+	}
+
+	private com.edwinc125.minuterush.task.TaskProgress progressOn(UUID id, int task) {
+		for (ServerPlayer player : host.activePlayers()) {
+			if (player.getUUID().equals(id)) {
+				return tasks.get(task).task().progress(player);
+			}
+		}
+		return null;
+	}
+
 	/** The action bar for players who can't see the sidebar: the leader, your tasks done and your place. */
 	Component actionBar(UUID player) {
 		Component separator = Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY);
@@ -1014,7 +1035,7 @@ final class GauntletRun {
 		int players = progress.players().size();
 		ChatFormatting placeColor = place == 1 ? ChatFormatting.GOLD
 			: players > 1 && place == players ? ChatFormatting.RED : ChatFormatting.WHITE;
-		return Component.empty()
+		return MinuteRushGame.progressPrefix(currentProgress(player))
 			.append(Component.literal("Leader: ").withStyle(ChatFormatting.GRAY))
 			.append(Component.literal(leader).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
 			.append(Component.literal(" - ").withStyle(ChatFormatting.DARK_GRAY))
@@ -1317,7 +1338,15 @@ final class GauntletRun {
 
 	/** Time from the start to the player's last completed task. */
 	String finishTime(UUID player) {
-		return GauntletRules.clock(progress.lastCompletionTick(player) - startTick);
+		return GauntletRules.clock(finishTicks(player));
+	}
+
+	long finishTicks(UUID player) {
+		return progress.lastCompletionTick(player) - startTick;
+	}
+
+	int place(UUID player) {
+		return progress.place(player);
 	}
 
 	int done(UUID player) {

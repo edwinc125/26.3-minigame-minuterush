@@ -144,6 +144,15 @@ public final class MinuteRushCommands {
 						gameSupplier, book, "double point rounds", "off", game -> game.setDoublePoints(false))))))
 			.then(Commands.literal("tasks")
 				.executes(context -> taskList(context.getSource(), gameSupplier)))
+			.then(Commands.literal("stats")
+				.executes(context -> stats(context.getSource(), gameSupplier)))
+			.then(Commands.literal("spectate")
+				.executes(context -> spectate(context.getSource(), gameSupplier, null))
+				.then(Commands.argument("player", StringArgumentType.word())
+					.suggests((context, builder) -> SharedSuggestionProvider.suggest(gameSupplier.get() == null
+						? java.util.List.<String>of() : gameSupplier.get().watchableNames(), builder))
+					.executes(context -> spectate(context.getSource(), gameSupplier,
+						StringArgumentType.getString(context, "player")))))
 			.then(Commands.literal("status")
 				.executes(context -> status(context.getSource(), gameSupplier))));
 		dispatcher.register(Commands.literal("voteskip")
@@ -267,6 +276,32 @@ public final class MinuteRushCommands {
 			ConfigBook.clickSound(source.getPlayer(), false);
 		}
 		return 0;
+	}
+
+	private static int stats(CommandSourceStack source, Supplier<MinuteRushGame> supplier) {
+		MinuteRushGame game = supplier.get();
+		if (game == null || source.getPlayer() == null) {
+			source.sendFailure(Component.literal("Run this command as a player in a world."));
+			return 0;
+		}
+		ConfigBook.openPages(source.getPlayer(), "Stats and records", game.statsPages(source.getPlayer()));
+		return 1;
+	}
+
+	/** Opens the spectator menu, or jumps to {@code target} when one is named. */
+	private static int spectate(CommandSourceStack source, Supplier<MinuteRushGame> supplier, String target) {
+		MinuteRushGame game = supplier.get();
+		if (game == null || source.getPlayer() == null) {
+			source.sendFailure(Component.literal("Run this command as a player in a world."));
+			return 0;
+		}
+		String refusal = target == null ? game.openSpectatorMenu(source.getPlayer())
+			: game.watch(source.getPlayer(), target);
+		if (refusal != null) {
+			source.sendFailure(Component.literal(refusal));
+			return 0;
+		}
+		return 1;
 	}
 
 	private static int taskList(CommandSourceStack source, Supplier<MinuteRushGame> supplier) {

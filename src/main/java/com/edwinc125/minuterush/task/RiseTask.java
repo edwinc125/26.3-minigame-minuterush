@@ -35,4 +35,10 @@ public final class RiseTask implements MinuteRushTask {
 	static boolean risen(double startY, double y, int blocks) {
 		return y - startY >= blocks;
 	}
+
+	@Override
+	public TaskProgress progress(ServerPlayer player) {
+		Double start = starts.get(player.getUUID());
+		return start == null ? null : TaskProgress.of(player.getY() - start, blocks, "blocks up");
+	}
 }

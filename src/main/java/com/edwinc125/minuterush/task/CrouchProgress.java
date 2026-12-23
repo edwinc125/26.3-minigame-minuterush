@@ -11,6 +11,10 @@ final class CrouchProgress {
 		this.previous = crouching;
 	}
 
+	int count() {
+		return count;
+	}
+
 	boolean update(boolean crouching) {
 		if (crouching && !previous) count++;
 		previous = crouching;

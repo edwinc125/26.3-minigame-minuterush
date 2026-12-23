@@ -26,6 +26,8 @@ Anyone can use:
 - `/minute-rush config pvp <on|off>` - on: players can hurt each other all match; off: only during tasks that target another player
 - `/minute-rush config comeback <on|off>` - turn comeback help on or off (see below)
 - `/minute-rush config double-points <on|off>` - turn double point rounds on or off (see below)
+- `/minute-rush stats` - your matches and wins, the players with the most wins, and the best Gauntlet times and Time Attack scores
+- `/minute-rush spectate [player]` - for spectators during a match: choose a player to jump to, or jump straight to one
 - `/minute-rush status` - inspect match state
 - `/minute-rush reset` - vote to reset the match; all connected match participants must agree. Operators reset immediately
 - `/voteskip [task]` - vote to skip the current round (in Gauntlet: vote to replace your current task for everyone, or task number `task` in any order)
@@ -43,7 +45,7 @@ Operators can also use:
 - `/minute-rush test <basic|movement|crafting|combat|interactive|death|quickfire|maths|survival|biomes>` - cycle through a task category
 - `/minute-rush test skip` - skip the current category-test task
 
-The task catalog covers placing, collecting, mining, jumping, traveling, sprinting, swimming, walking, repeated jumps, hold-item actions, player interaction, mob interaction, and interactable-block interaction. Reach-Y tasks require entering the exact target Y level (the floored player coordinate); players already at that level must leave and re-enter it. Completed task IDs are excluded for the match, and skipped or timed-out tasks wait for five other tasks before returning. If the possible task pool is exhausted, the game first relaxes the cooldown for uncompleted tasks; only when all possible tasks are completed can completed tasks repeat. Singleplayer deliberately excludes the player-player task because it has no second participant; the other task families use the same round lifecycle as multiplayer. Placement tasks no longer require coordinates: place the requested block anywhere, and the game detects the placement from your item-use stat. Tasks use per-player baselines so pre-existing inventory/stat progress does not falsely complete a round. Settings default to progressive difficulty, PvP on, comeback help on, double point rounds on, 10 points and 60 seconds, and can be changed from the settings book or the config commands.
+The task catalog covers placing, collecting, mining, jumping, traveling, sprinting, swimming, walking, repeated jumps, hold-item actions, player interaction, mob interaction, and interactable-block interaction. Reach-Y tasks require entering the exact target Y level (the floored player coordinate); players already at that level must leave and re-enter it. Completed task IDs are excluded for the match, and skipped or timed-out tasks wait for five other tasks before returning. If the possible task pool is exhausted, the game first relaxes the cooldown for uncompleted tasks; only when all possible tasks are completed can completed tasks repeat. Singleplayer deliberately excludes the player-player task because it has no second participant; the other task families use the same round lifecycle as multiplayer. Placement tasks no longer require coordinates: place the requested block anywhere, and the game detects the placement from your item-use stat. Tasks use per-player baselines so pre-existing inventory/stat progress does not falsely complete a round. Settings default to progressive difficulty, PvP on, comeback help on, double point rounds on, 10 points and 60 seconds, and can be changed from the settings book or the config commands. Changed settings are saved in `config/minuterush/settings.properties` and kept after a restart.
 
 If all match participants disconnect, the match and world ticks pause until a participant rejoins. Scores, task progress and inventory are retained; spectators cannot keep a match running by themselves. This pause does not persist the match across a server shutdown or crash.
 
@@ -128,6 +130,14 @@ Set the mode with `/minute-rush config mode time-attack` or the settings book. I
     - Others: Stubborn (longest on one task), Hard Worker, Lightning (fastest task), Never Give Up (fewest skips, 5+ tasks), Late Bloomer (most points in the last 3 minutes), Rising Star (most places climbed in the last 5 minutes)
     - Worth half, rounded up, since they're easier to farm: Crafter, Glutton, Bunny, Sneaky, Brainiac (chat tasks), Fisher, Farmer, Trader, Hoarder, All-Rounder (most kinds of task)
 - **Winning.** When time runs out, the most points wins, ties going to whoever reached that score first. The final standings, with each player's tasks done, stay up for 15 seconds.
+
+## Stats, records and spectating
+
+- **Progress.** On a task that counts something (items collected, blocks travelled, jumps, seconds held), the action bar starts with how far you are, e.g. `3/8 oak logs`. In an any-order Gauntlet the count is shown beside each task you have started on the sidebar instead.
+- **Stats.** Matches and wins are counted per mode, for matches with at least two players that were played to the end. They are saved with the world.
+- **Records.** The best Gauntlet time and Time Attack score are kept for each set of comparable settings: number of tasks, difficulty and layout for a Gauntlet, time limit and difficulty for Time Attack. Solo runs don't count. Time Attack scores are taken before the Bonus Awards. A new server record is announced to everyone at the end of the match, a personal best only to its player.
+- **Fireworks** go off around the winner when the match ends. They hurt nobody.
+- **Spectating.** Spectators get a [Watch a player] button in chat. The Quick Actions key (G by default) opens a Minute Rush menu with the same option, the task list, stats and settings. Minecraft hides the hotbar in spectator mode, so this can't be an item.
 
 ## Scoring extras
 

@@ -33,4 +33,10 @@ public final class CrouchTask implements MinuteRushTask {
 		CrouchProgress state = progress.get(id);
 		return state != null && state.update(player.isCrouching());
 	}
+
+	@Override
+	public TaskProgress progress(ServerPlayer player) {
+		CrouchProgress state = progress.get(player.getUUID());
+		return state == null ? null : TaskProgress.of(state.count(), target, "crouches");
+	}
 }

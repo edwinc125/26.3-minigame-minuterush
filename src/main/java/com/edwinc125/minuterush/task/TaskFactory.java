@@ -463,7 +463,7 @@ public final class TaskFactory {
 			new InteractionTask(InteractionTask.Kind.BLOCK, "pressure_plate", 1)));
 		candidates.add(new Selection("jump", new JumpTask(), 1.0, "movement"));
 		candidates.add(new Selection("jump-count", new StatTask("Jump 3 times", 3,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.JUMP)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.JUMP)).counted("jumps", 1), 1.0, "movement"));
 		candidates.add(new Selection("hold-tool", new HoldItemTask("Hold a pickaxe", stack ->
 			stack.is(Items.WOODEN_PICKAXE) || stack.is(Items.STONE_PICKAXE) || stack.is(Items.IRON_PICKAXE)
 				|| stack.is(Items.GOLDEN_PICKAXE) || stack.is(Items.DIAMOND_PICKAXE)
@@ -602,7 +602,7 @@ public final class TaskFactory {
 		candidates.add(new Selection("earn-xp", new StatTask("Earn any experience", 1,
 			player -> player.totalExperience)));
 		candidates.add(new Selection("earn-xp-10", new StatTask("Earn 10 experience points", 10,
-			player -> player.totalExperience)));
+			player -> player.totalExperience).counted("XP", 1)));
 		// Tools on blocks: an axe's or shovel's "used" stat only rises when it changes the block.
 		itemUse(candidates, "strip-log", "Strip a log with an axe", null, Items.WOODEN_AXE, Items.STONE_AXE,
 			Items.COPPER_AXE, Items.IRON_AXE, Items.GOLDEN_AXE, Items.DIAMOND_AXE, Items.NETHERITE_AXE);
@@ -740,19 +740,19 @@ public final class TaskFactory {
 
 	private static void movement(List<Selection> candidates) {
 		candidates.add(new Selection("walk-25", new StatTask("Walk 25 blocks (no sprinting or crouching)", 2500,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.WALK_ONE_CM)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.WALK_ONE_CM)).counted("blocks", 100), 1.0, "movement"));
 		candidates.add(new Selection("walk-50", new StatTask("Walk 50 blocks (no sprinting or crouching)", 5000,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.WALK_ONE_CM)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.WALK_ONE_CM)).counted("blocks", 100), 1.0, "movement"));
 		candidates.add(new Selection("sprint-15", new SprintTask(15), 1.0, "movement"));
 		candidates.add(new Selection("sprint-25", new SprintTask(25), 1.0, "movement"));
 		candidates.add(new Selection("swim-20", new StatTask("Sprint-swim 20 blocks", blocks(20),
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.SWIM_ONE_CM)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.SWIM_ONE_CM)).counted("blocks", 100), 1.0, "movement"));
 		candidates.add(new Selection("swim-40", new StatTask("Sprint-swim 40 blocks", blocks(40),
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.SWIM_ONE_CM)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.SWIM_ONE_CM)).counted("blocks", 100), 1.0, "movement"));
 		candidates.add(new Selection("crouch-walk-10", new StatTask("Crouch-walk 10 blocks", 1000,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.CROUCH_ONE_CM)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.CROUCH_ONE_CM)).counted("blocks", 100), 1.0, "movement"));
 		candidates.add(new Selection("crouch-walk-15", new StatTask("Crouch-walk 15 blocks", 1500,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.CROUCH_ONE_CM)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.CROUCH_ONE_CM)).counted("blocks", 100), 1.0, "movement"));
 		// Going up by any means (pillaring, stairs, a hill, ...); the ladder version is "climb-anything".
 		candidates.add(new Selection("climb-8", new RiseTask(8), 1.0, "movement"));
 		candidates.add(new Selection("climb-15", new RiseTask(15), 1.0, "movement"));
@@ -760,9 +760,9 @@ public final class TaskFactory {
 		candidates.add(new Selection("travel-40", new TravelTask(40), 1.0, "movement"));
 		addDirectionalTravel(candidates);
 		candidates.add(new Selection("boat-20", new StatTask("Row a boat 20 blocks", 2000,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.BOAT_ONE_CM)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.BOAT_ONE_CM)).counted("blocks", 100), 1.0, "movement"));
 		candidates.add(new Selection("jump-5", new StatTask("Jump 5 times", 5,
-			player -> player.getStats().getValue(Stats.CUSTOM, Stats.JUMP)), 1.0, "movement"));
+			player -> player.getStats().getValue(Stats.CUSTOM, Stats.JUMP)).counted("jumps", 1), 1.0, "movement"));
 		candidates.add(new Selection("reach-y-100", new YLevelTask(100), 0.75, "movement"));
 		candidates.add(new Selection("reach-y-50", new YLevelTask(50), 0.75, "movement"));
 		candidates.add(new Selection("reach-y-120", new YLevelTask(120), 0.5, "movement"));
@@ -797,8 +797,9 @@ public final class TaskFactory {
 	private static void stat(List<Selection> candidates, String id, String prompt,
 			net.minecraft.stats.StatType<net.minecraft.resources.Identifier> type,
 			net.minecraft.resources.Identifier stat, int required) {
+		// Every stat used here is a distance in centimetres; a 1 cm target has no progress to show.
 		candidates.add(new Selection(id, new StatTask(prompt, required,
-			player -> player.getStats().getValue(type, stat)), 1.0, "movement"));
+			player -> player.getStats().getValue(type, stat)).counted("blocks", 100), 1.0, "movement"));
 	}
 
 	public record Selection(String id, MinuteRushTask task, double rarityWeight, String actionType,

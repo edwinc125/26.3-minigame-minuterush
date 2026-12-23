@@ -197,7 +197,6 @@ public final class ArenaManager {
 			spectators.add(spectator.getUUID());
 			spectator.setGameMode(GameType.SPECTATOR);
 		}
-		requestSeed();
 		LobbyReturns returns = lobbyReturns();
 		for (ServerPlayer player : players) {
 			returns.add(player.getUUID(), LOBBY_GAME_MODE);
@@ -210,6 +209,9 @@ public final class ArenaManager {
 		failedChunks.set(0);
 		preparing = true;
 		ready = false;
+		// Only once preparing is set: a seed that finishes at once runs its callback right here, and that callback
+		// drops the seed when nothing is being prepared.
+		requestSeed();
 		// Players wait in the lobby, free to move, while the arena is prepared; they are frozen only once placed.
 	}
 
@@ -690,6 +692,11 @@ public final class ArenaManager {
 		// Cross-dimension teleport, in case the spectator logged in elsewhere (e.g. the Nether).
 		player.teleportTo(matchLevel(), spawn.getX() + 0.5, spawn.getY() + 2, spawn.getZ() + 0.5,
 			Set.of(), player.getYRot(), player.getXRot(), true);
+	}
+
+	/** Whether the player is in the match world right now. */
+	public boolean isInArena(ServerPlayer player) {
+		return ready && player.level() == matchLevel();
 	}
 
 	public boolean isSpectator(ServerPlayer player) {
