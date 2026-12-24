@@ -34,6 +34,20 @@ class GauntletRulesTest {
 	}
 
 	@Test
+	void nightTasksWaitForTheSlotsPlayersReachAtNight() {
+		// Time Attack from morning (1000): about 45 s a task, so night comes after slot 13 and ends by slot 25.
+		assertFalse(GauntletRules.fitsClock("hit-zombie", 8, true, false, 15, 20, 1000));
+		assertTrue(GauntletRules.fitsClock("hit-zombie", 15, true, false, 15, 20, 1000));
+		assertFalse(GauntletRules.fitsClock("hit-zombie", 26, true, false, 15, 20, 1000));
+		assertTrue(GauntletRules.fitsClock("walk-25", 8, true, false, 15, 20, 1000));
+		// Gauntlet in order: up to 2 min a task. In any order night only has to come before the time limit.
+		assertFalse(GauntletRules.fitsClock("hit-zombie", 4, false, false, 30, 10, 1000));
+		assertTrue(GauntletRules.fitsClock("hit-zombie", 6, false, false, 30, 10, 1000));
+		assertTrue(GauntletRules.fitsClock("hit-zombie", 0, false, true, 30, 10, 1000));
+		assertFalse(GauntletRules.fitsClock("hit-zombie", 9, false, true, 5, 10, 1000));
+	}
+
+	@Test
 	void otherTasksGoAnywhere() {
 		assertTrue(GauntletRules.allowedAt("reach-y-0", TaskDifficulty.MEDIUM, 2, 10));
 		assertTrue(GauntletRules.allowedAt("death-easy-fall", TaskDifficulty.SIMPLE, 0, 10));

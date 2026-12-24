@@ -147,9 +147,9 @@ public final class TaskFactory {
 			}
 			if (entry.collect()) {
 				String id = "basic:" + entry.id() + ":collect";
-				candidates.add(new Selection(id,
-					new CollectItemTask(entry.item(), CollectCount.roll(random, id)),
-					entry.rarityWeight(), "collect"));
+				int count = CollectCount.roll(random, TaskDifficulty.of(id));
+				candidates.add(new Selection(id, new CollectItemTask(entry.item(), count), entry.rarityWeight(),
+					"collect", CollectCount.difficulty(id, count)));
 			}
 			if (entry.hold()) {
 				candidates.add(new Selection("basic:" + entry.id() + ":hold",

@@ -27,7 +27,7 @@ import xyz.nucleoid.fantasy.RuntimeLevelHandle;
 public final class MatchWorld {
 	private static final Set<ResourceKey<Level>> OPEN = ConcurrentHashMap.newKeySet();
 	/** Morning, as "/time set day" sets it. */
-	private static final int DAY_TIME = 1000;
+	static final int DAY_TIME = 1000;
 
 	private final RuntimeLevelHandle handle;
 	private final RuntimeLevelConfig config;

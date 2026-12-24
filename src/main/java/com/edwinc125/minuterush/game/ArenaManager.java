@@ -465,7 +465,7 @@ public final class ArenaManager {
 
 	/**
 	 * Whether a task can go in a Gauntlet list. Unlike {@link #taskPossibleNow}, the time of day and what players are
-	 * standing on now don't matter: the list is played over many minutes (see {@link GauntletRules}). Biome tasks are
+	 * standing on now don't matter here: the list is played over many minutes (see {@link GauntletRules#fitsClock}). Biome tasks are
 	 * judged by how far players can travel in {@code secondsPerTask}.
 	 */
 	public boolean taskPossibleForRun(String taskId, java.util.Collection<ServerPlayer> players, int secondsPerTask) {

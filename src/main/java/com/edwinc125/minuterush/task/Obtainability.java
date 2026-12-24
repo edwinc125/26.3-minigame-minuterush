@@ -13,7 +13,8 @@ import java.util.Map;
  *   <li><b>Where the raw material is</b> ({@link Source}): on the surface everywhere (0), near the surface or in
  *       a specific biome (1), a mob drop or something underground (2), deep underground or only in villages (3),
  *       rare (5: diamonds, emeralds).</li>
- *   <li><b>Smelting</b> +1 (a furnace, fuel and waiting); smelting three items or more +2.</li>
+ *   <li><b>Smelting</b> +1 and at least 2 (a furnace, fuel and waiting); smelting three items or more +2; seven or
+ *       more +3 and at least 5, since that takes over a minute in one furnace.</li>
  *   <li><b>A lot of a scarce input</b> +1, e.g. 3 wool (three sheep), 5 or more ingots for armour, 8 terracotta;
  *       +2 for six or more iron ingots, a minute of smelting on their own.</li>
  *   <li><b>An iron pickaxe</b> +1: gold and redstone ore drop nothing without one.</li>
@@ -63,14 +64,19 @@ public final class Obtainability {
 			return new Cost(source.points);
 		}
 
-		/** Needs a furnace. */
+		/** Needs a furnace: at least Medium, however common the raw material is. */
 		public Cost smelt() {
-			return new Cost(points + 1);
+			return new Cost(Math.max(points + 1, 2));
 		}
 
 		/** Needs three or more items smelted. */
 		public Cost smeltMany() {
 			return new Cost(points + 2);
+		}
+
+		/** Needs seven or more items smelted: over a minute in one furnace, so always Hard. */
+		public Cost smeltLots() {
+			return new Cost(Math.max(points + 3, 5));
 		}
 
 		/** Needs a lot of a scarce input. */
@@ -223,8 +229,8 @@ public final class Obtainability {
 		// Copper: near the surface, but smelted
 		crafted(COPPER_INGOT, "craft-copper-sword", "craft-copper-shovel", "craft-copper-pickaxe", "craft-copper-axe",
 			"craft-copper-hoe", "craft-copper-spear", "craft-lightning-rod");
-		crafted(COPPER_INGOT.many(), "craft-copper-helmet", "craft-copper-chestplate", "craft-copper-leggings",
-			"craft-copper-boots");
+		crafted(COPPER_INGOT.many(), "craft-copper-helmet", "craft-copper-boots");
+		crafted(LOCAL.smeltLots(), "craft-copper-chestplate", "craft-copper-leggings");
 		// Clay: bricks are smelted clay balls
 		crafted(CLAY.smelt(), "craft-brick");
 		crafted(CLAY.smeltMany(), "craft-bricks", "craft-flower-pot");
@@ -341,10 +347,10 @@ public final class Obtainability {
 			case "concrete-powder" -> any ? dye("white") : dyed(SURFACE, colour);
 			case "concrete", "concrete-slab", "concrete-stairs" -> (any ? dye("white") : dyed(SURFACE, colour)).step();
 			// Eight smelted sand around one dye.
-			case "stained-glass" -> any ? SURFACE.smeltMany().and(dye("white")) : dyed(SURFACE.smeltMany(), colour);
+			case "stained-glass" -> any ? SURFACE.smeltLots() : dyed(SURFACE.smeltLots(), colour);
 			// Eight terracotta (32 clay balls, smelted) around one dye; glazed terracotta is smelted again.
-			case "dyed-terracotta" -> any ? TERRACOTTA.many().and(dye("white")) : dyed(TERRACOTTA.many(), colour);
-			case "glazed-terracotta" -> (any ? TERRACOTTA.many().and(dye("white")) : dyed(TERRACOTTA.many(), colour))
+			case "dyed-terracotta" -> any ? CLAY.smeltLots() : dyed(CLAY.smeltLots(), colour);
+			case "glazed-terracotta" -> (any ? CLAY.smeltLots() : dyed(CLAY.smeltLots(), colour))
 				.smelt();
 			default -> throw new IllegalArgumentException("Unknown colour family: " + family);
 		};

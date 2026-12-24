@@ -146,6 +146,8 @@ final class GauntletRun {
 					com.edwinc125.minuterush.task.DifficultyMix.Tier tier) {
 				Predicate<TaskFactory.Selection> fits = selection -> !avoid.contains(selection.id())
 					&& possible.test(selection.id())
+					&& GauntletRules.fitsClock(selection.id(), slot, timeAttack, !timeAttack && config.gauntletAnyOrder(),
+						config.runMinutes(), count, MatchWorld.DAY_TIME)
 					&& (timeAttack
 						? GauntletRules.allowedFrom(selection.id(), selection.difficulty(), slot,
 							GauntletRules.TIME_ATTACK_LATE_FROM)

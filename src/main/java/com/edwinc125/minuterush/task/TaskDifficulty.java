@@ -20,11 +20,21 @@ import java.util.Set;
 public enum TaskDifficulty {
 	SIMPLE, EASY, MEDIUM, HARD;
 
-	/** Returns the difficulty for a task id, or null if the id is not classified. */
+	/**
+	 * Returns the difficulty for a task id, or null if the id is not classified. A collection task can be harder than
+	 * this if it asks for a lot ({@link CollectCount#difficulty}).
+	 */
 	public static TaskDifficulty classify(String taskId) {
 		if (taskId == null) {
 			return null;
 		}
+		TaskDifficulty difficulty = classifyAtAnyTime(taskId);
+		// Zombies, creepers and the like have to be found, and are only out at night or in a storm.
+		return difficulty != null && difficulty.ordinal() < MEDIUM.ordinal() && TaskTiming.needsHostiles(taskId)
+			? MEDIUM : difficulty;
+	}
+
+	private static TaskDifficulty classifyAtAnyTime(String taskId) {
 		Obtainability.Cost cost = cost(taskId);
 		if (cost != null) {
 			return cost.tier();
