@@ -114,6 +114,8 @@ public final class MinuteRushGame {
 	/** Everyone can use the Ready item; /minute-rush start is for operators only. */
 	private static final String PLAY_AGAIN = "Back in the lobby, right click READY TO PLAY to play again.";
 	private int matchOverTicks;
+	/** Each player's own sidebar during a Minute Rush match; Gauntlet and Time Attack runs have their own. */
+	private final PersonalSidebar matchSidebar = new PersonalSidebar();
 	private final WinnerFireworks fireworks = new WinnerFireworks();
 	/** New records and personal bests from the run that just ended, told to players with the result. */
 	private final List<Runnable> recordNews = new java.util.ArrayList<>();
@@ -211,10 +213,6 @@ public final class MinuteRushGame {
 
 	public int taskScore() {
 		return task == null ? 0 : 1;
-	}
-
-	public String taskDescription() {
-		return task == null ? "Waiting for a round" : task.description();
 	}
 
 	public int timeScore() {
@@ -342,6 +340,7 @@ public final class MinuteRushGame {
 				return;
 			}
 			arena.addSpectator(player);
+			ScoreboardDisplay.refresh(server, this);
 			player.sendSystemMessage(Component.literal("A match is in progress; you are now a spectator."));
 			if (state != MatchState.PREPARING_ARENA) {
 				player.sendSystemMessage(SpectatorMenu.hint());
@@ -382,6 +381,7 @@ public final class MinuteRushGame {
 	}
 
 	public void playerLeft(ServerPlayer player) {
+		matchSidebar.forget(player.getUUID());
 		if (isCategoryTest(player)) {
 			clearCategoryTest();
 		}
@@ -1068,16 +1068,53 @@ public final class MinuteRushGame {
 		return result;
 	}
 
+	/** Updates the sidebar of everyone online for the Minute Rush match in progress; spectators get theirs too. */
+	void showMatchSidebars() {
+		if (isGauntlet()) {
+			hideMatchSidebars();
+			return;
+		}
+		MatchSidebar.Phase phase = switch (state) {
+			case ROUND_ACTIVE -> MatchSidebar.Phase.ROUND;
+			case COUNTDOWN, INTERMISSION -> MatchSidebar.Phase.BREAK;
+			case PRE_GAME_COUNTDOWN -> awaitingArrival ? MatchSidebar.Phase.PREPARING : MatchSidebar.Phase.BREAK;
+			case MATCH_OVER -> MatchSidebar.Phase.OVER;
+			default -> MatchSidebar.Phase.PREPARING;
+		};
+		boolean round = phase == MatchSidebar.Phase.ROUND;
+		int seconds = round ? timeScore()
+			: ((state == MatchState.INTERMISSION ? intermissionTicks : countdownTicks) + 19) / 20;
+		MatchSidebar.Match match = new MatchSidebar.Match(phase, seconds, task == null ? null : task.description(),
+			currentTaskDifficulty, round ? doubleRound : nextDouble, config.targetScore(), participantScores(),
+			playerNames);
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			UUID id = player.getUUID();
+			matchSidebar.show(player, ScoreboardDisplay.title(config.mode()), MatchSidebar.lines(match, id,
+				winStreak.isNotable(id) ? winStreak.count() : 0, comebackPlayers.contains(id)));
+		}
+	}
+
+	void hideMatchSidebars() {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			matchSidebar.hide(player);
+		}
+	}
+
+	private Map<UUID, Integer> participantScores() {
+		Map<UUID, Integer> participantScores = new HashMap<>();
+		for (UUID id : participants) {
+			participantScores.put(id, score(id));
+		}
+		return participantScores;
+	}
+
 	private int doubleFlashPhase() {
 		return (server.getTickCount() / DOUBLE_FLASH_TICKS) % 2;
 	}
 
 	/** Discussion #23: the leader, your score and your place, in the action bar, for anyone who can't see the sidebar. */
 	private void sendStandings() {
-		Map<UUID, Integer> participantScores = new HashMap<>();
-		for (UUID id : participants) {
-			participantScores.put(id, score(id));
-		}
+		Map<UUID, Integer> participantScores = participantScores();
 		String streak = winStreak.count() >= WinStreak.ANNOUNCE_FROM
 			? playerNames.getOrDefault(winStreak.holder(), "?") + " on a " + winStreak.count() + "-win streak"
 			: null;
@@ -1356,7 +1393,7 @@ public final class MinuteRushGame {
 			name.append(Component.literal(task.description()).withStyle(taskColor(currentTaskDifficulty),
 					ChatFormatting.BOLD))
 				.append(Component.literal("  |  ").withStyle(ChatFormatting.DARK_GRAY))
-				.append(Component.literal(timeScore() + "s").withStyle(timeColor(), ChatFormatting.BOLD));
+				.append(Component.literal(timeScore() + "s").withStyle(MatchSidebar.timeColor(timeScore()), ChatFormatting.BOLD));
 			bossbar.setName(name);
 			bossbar.setProgress(Math.max(0.0f, Math.min(1.0f,
 				(float) ticksRemaining / (config.roundDurationSeconds() * 20.0f))));
@@ -1395,14 +1432,6 @@ public final class MinuteRushGame {
 			name.append(Component.literal("Next round in ").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
 		}
 		return name.append(Component.literal(seconds + "s").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD));
-	}
-
-	/** The round timer turns from white to yellow to red as time runs out. */
-	private ChatFormatting timeColor() {
-		int seconds = timeScore();
-		if (seconds <= 10) return ChatFormatting.RED;
-		if (seconds <= 20) return ChatFormatting.YELLOW;
-		return ChatFormatting.WHITE;
 	}
 
 	static ChatFormatting taskColor(TaskDifficulty difficulty) {
