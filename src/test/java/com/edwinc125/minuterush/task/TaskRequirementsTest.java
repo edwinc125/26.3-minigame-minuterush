@@ -84,4 +84,12 @@ class TaskRequirementsTest {
 			assertNull(TaskRequirements.of(id), id);
 		}
 	}
+
+	@Test
+	void vinesCactusAndScaffoldingNeedTheirBiomes() {
+		for (String id : new String[] {"climb-vines", "cactus-damage", "climb-scaffolding",
+				"stone:mossy_stone_bricks:craft"}) {
+			assertFalse(TaskRequirements.of(id).biomes().isEmpty(), id);
+		}
+	}
 }

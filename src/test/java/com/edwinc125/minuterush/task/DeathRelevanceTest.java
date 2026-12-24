@@ -15,8 +15,8 @@ class DeathRelevanceTest {
 
 	@Test
 	void aSimilarCauseIsProtected() {
-		assertTrue(DeathRelevance.protects("death-easy-fire", List.of("death:lava")));
-		assertTrue(DeathRelevance.protects("death-easy-lava", List.of("death:fire")));
+		assertTrue(DeathRelevance.protects("death-medium-fire", List.of("death:lava")));
+		assertTrue(DeathRelevance.protects("death-medium-lava", List.of("death:fire")));
 		assertTrue(DeathRelevance.protects("death-easy-drown", List.of("death:suffocation")));
 		assertTrue(DeathRelevance.protects("death-hard-breeze", List.of("death:mob:zombie", "death:by-mob")));
 		assertTrue(DeathRelevance.protects("death-easy-fall", List.of("death:any-fall")));
@@ -25,7 +25,7 @@ class DeathRelevanceTest {
 	@Test
 	void anUnrelatedDeathIsNot() {
 		assertFalse(DeathRelevance.protects("death-hard-breeze", List.of("death:fall", "death:any-fall")));
-		assertFalse(DeathRelevance.protects("death-easy-fire", List.of("death:fall", "death:any-fall")));
+		assertFalse(DeathRelevance.protects("death-medium-fire", List.of("death:fall", "death:any-fall")));
 		assertFalse(DeathRelevance.protects("death-easy-fall", List.of("death:mob:zombie", "death:by-mob")));
 		assertFalse(DeathRelevance.protects("death-easy-zombie", List.of()));
 	}

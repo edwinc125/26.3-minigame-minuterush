@@ -45,13 +45,14 @@ public enum TaskDifficulty {
 		if (SIMPLE_IDS.contains(taskId)) return SIMPLE;
 		if (EASY_IDS.contains(taskId)) return EASY;
 		if (MEDIUM_IDS.contains(taskId)) return MEDIUM;
+		if (HARD_IDS.contains(taskId)) return HARD;
 		return null;
 	}
 
 	/** How hard the item a task needs is to get (see {@link Obtainability}), or null for tasks that need none. */
 	public static Obtainability.Cost cost(String taskId) {
 		if (taskId.startsWith("basic:")) {
-			return Obtainability.basic(TaskRequirements.subject(taskId));
+			return Obtainability.basic(TaskRequirements.subject(taskId), taskId.substring(taskId.lastIndexOf(':') + 1));
 		}
 		if (taskId.startsWith("stone:")) {
 			String path = taskId.substring("stone:".length());
@@ -74,8 +75,8 @@ public enum TaskDifficulty {
 	private static final Set<String> SIMPLE_IDS = Set.of(
 		// Mobs and players, bare-handed
 		"hit-cow", "hit-player", "hit-pig", "hit-sheep", "hit-chicken", "hit-zombie", "hit-skeleton", "hit-creeper",
-		"hit-spider", "hit-enderman", "hit-villager", "hit-horse", "critical-hit", "sprint-hit", "crouch-hit",
-		"kill-hostile-mob", "kill-animal", "kill-zombie", "kill-skeleton", "kill-creeper", "kill-cow", "kill-player",
+		"hit-spider", "hit-villager", "critical-hit", "sprint-hit", "crouch-hit",
+		"kill-hostile-mob", "kill-animal", "kill-zombie", "kill-skeleton", "kill-cow", "kill-player",
 		"kill-pig", "kill-sheep", "kill-chicken", "kill-spider", "kill-villager",
 		"interact-player", "interact-mob", "interact-block",
 		// Damage from the world
@@ -84,8 +85,8 @@ public enum TaskDifficulty {
 		"jump", "jump-count", "jump-5", "walk-25", "walk-50", "sprint-15", "sprint-25", "swim-20", "swim-40",
 		"crouch-walk", "crouch-walk-10", "crouch-walk-15", "climb-8", "climb-15", "travel-24",
 		"travel-40", "travel-north-15", "travel-north-30", "travel-south-15", "travel-south-30", "travel-east-15",
-		"travel-east-30", "travel-west-15", "travel-west-30", "reach-y-50", "reach-y-100", "reach-y-120",
-		"reach-y-140", "fall-five-blocks", "fall-water", "enter-water", "exit-water", "submerge-underwater",
+		"travel-east-30", "travel-west-15", "travel-west-30", "reach-y-50",
+		"fall-five-blocks", "fall-water", "enter-water", "exit-water", "submerge-underwater",
 		"swim-underwater", "stand-powder-snow",
 		// Things anyone can do with whatever is at hand
 		"place-crouching", "break-crouching", "break-leaves", "drop-item", "swap-offhand", "ring-bell"
@@ -97,37 +98,51 @@ public enum TaskDifficulty {
 		"boat-20", "climb-ladder", "climb-vines", "climb-anything", "plant-seed", "harvest-crop", "press-button-use", "pull-lever-use",
 		"use-crafting-table", "open-chest", "open-barrel", "open-furnace", "open-crafting-table", "press-button",
 		"pull-lever", "step-on-pressure-plate", "hold-tool", "use-hoe", "throw-snowball",
-		"feed-cow", "feed-pig", "feed-sheep", "feed-chicken", "eat-rotten-flesh", "eat-spider-eye",
-		// Need to dig down through stone
-		"reach-y-20",
-		// Chickens breed on seeds from grass; any food, berries, saplings and flowers are all around
-		"breed-any", "breed-chicken", "eat-any-food", "eat-sweet-berries", "place-any-sapling", "place-any-flower",
+		"feed-cow", "feed-pig", "feed-sheep", "feed-chicken",
+		// Pillaring about 35 blocks up from sea level
+		"reach-y-100",
+		// Any food, berries, saplings and flowers are all around
+		"eat-any-food", "eat-sweet-berries", "place-any-sapling", "place-any-flower",
 		// A wooden tool, a flower for dye, seven slabs for a composter, or a little looking around
-		"earn-xp", "strip-log", "make-path", "open-grindstone", "dye-sheep", "compost-item",
+		"earn-xp", "strip-log", "make-path", "dye-sheep", "compost-item",
 		"stand-on-stone", "stand-on-sand", "stand-on-gravel", "stand-on-crafting-table", "stand-in-darkness"
 	);
 
 	private static final Set<String> MEDIUM_IDS = Set.of(
 		// Iron, gold and redstone
 		"milk-cow", "drink-milk",
-		"use-bucket", "use-shears", "use-flint-and-steel", "use-map", "use-shield",
+		"use-bucket", "use-shears", "use-flint-and-steel", "use-shield",
 		"block-attack-shield", "light-campfire", "fire-crossbow",
 		// String, slime and other uncommon drops
-		"shoot-bow", "use-fishing-rod", "use-lead", "climb-scaffolding", "eat-pufferfish", "eat-poisonous-potato",
-		"eat-suspicious-stew", "drink-potion", "consume-honey-bottle", "feed-cat",
+		"shoot-bow", "use-fishing-rod", "use-lead", "climb-scaffolding", "eat-pufferfish",
+		"eat-suspicious-stew", "drink-potion", "feed-cat",
 		// A banner is six wool, a flower pot three smelted bricks; chickens lay an egg only every few minutes
 		"place-banner", "place-flower-pot", "throw-egg",
 		// Hard to reach or survive without gear
-		"fire-damage", "lava-damage", "kill-enderman",
-		// About 65 blocks of digging
-		"reach-y-0",
+		"fire-damage", "lava-damage",
+		// Creepers have to be killed before they explode; endermen and horses take finding; zombies and spiders
+		// don't always drop flesh or an eye
+		"kill-creeper", "hit-enderman", "hit-horse", "eat-rotten-flesh", "eat-spider-eye",
+		// 45 to 65 blocks of digging, or 55 to 75 blocks gathered and stacked
+		"reach-y-20", "reach-y-0", "reach-y-120", "reach-y-140",
+		// Two chickens, and seeds from grass for both; a grindstone needs a stone slab, three smelts
+		"breed-any", "breed-chicken", "open-grindstone",
 		// Wheat or carrots (a village), food that takes finding, cooking, beds (three wool)
 		"breed-cow", "breed-sheep", "breed-pig", "eat-apple", "eat-bread", "eat-carrot", "eat-potato",
 		"eat-baked-potato", "eat-melon-slice", "eat-dried-kelp", "eat-raw-meat", "eat-cooked-meat",
 		"cook-any-meat", "cook-beef", "cook-porkchop", "cook-chicken", "cook-mutton", "cook-potato", "cook-kelp",
 		"cook-cod", "cook-salmon", "sleep-bed", "sleep-straw-bed", "set-spawn-bed",
 		// Iron, string, paper, leather armour, pumpkins, villages, taming food, effects from mobs or food
-		"earn-xp-10", "wear-armour", "wear-carved-pumpkin", "open-loom", "open-stonecutter", "open-smithing-table",
-		"open-cartography-table", "trade-villager", "tame-animal", "get-poisoned", "get-hunger-effect"
+		"earn-xp-10", "wear-armour", "open-loom", "open-stonecutter", "open-smithing-table",
+		"open-cartography-table", "tame-animal", "get-poisoned", "get-hunger-effect"
+	);
+
+	private static final Set<String> HARD_IDS = Set.of(
+		// Forty health and hits hard
+		"kill-enderman",
+		// An empty map needs a compass (iron and redstone) and eight paper
+		"use-map",
+		// A full bee nest and a glass bottle; a pumpkin patch and shears; emeralds or the goods a villager wants
+		"consume-honey-bottle", "wear-carved-pumpkin", "trade-villager"
 	);
 }

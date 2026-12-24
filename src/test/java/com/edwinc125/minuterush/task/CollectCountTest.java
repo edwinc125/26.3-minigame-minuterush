@@ -48,20 +48,42 @@ class CollectCountTest {
 
 	@Test
 	void applesAskForOneOrTwo() {
+		int[] counts = histogram("basic:apple:collect");
+		assertEquals(10_000, counts[1] + counts[2]);
+		assertTrue(counts[1] > counts[2] && counts[2] > 0, "1: " + counts[1] + ", 2: " + counts[2]);
+	}
+
+	private static int[] histogram(String taskId) {
 		Random random = new Random(42);
 		int[] counts = new int[64];
 		for (int i = 0; i < 10_000; i++) {
-			counts[CollectCount.roll(random, "basic:apple:collect")]++;
+			counts[CollectCount.roll(random, taskId)]++;
 		}
-		assertEquals(10_000, counts[1] + counts[2]);
-		assertTrue(counts[1] > counts[2] && counts[2] > 0, "1: " + counts[1] + ", 2: " + counts[2]);
+		return counts;
+	}
+
+	@Test
+	void slowItemsAskForFew() {
+		for (String item : new String[] {"diamond", "emerald", "ender-pearl", "slimeball"}) {
+			int[] counts = histogram("basic:" + item + ":collect");
+			assertEquals(10_000, counts[1] + counts[2], item);
+		}
+		for (String item : new String[] {"flint", "oak-sapling", "poplar-sapling"}) {
+			int[] counts = histogram("basic:" + item + ":collect");
+			assertEquals(10_000, counts[1] + counts[2] + counts[3], item);
+		}
+		for (String item : new String[] {"leather", "string", "gunpowder", "white-wool"}) {
+			int[] counts = histogram("basic:" + item + ":collect");
+			assertEquals(10_000, counts[1] + counts[2] + counts[3] + counts[4], item);
+			assertEquals(2, mode(counts), item);
+		}
 	}
 
 	@Test
 	void easyRoundsSometimesAskForMore() {
 		int[] counts = histogram(TaskDifficulty.EASY, 50_000);
-		int sixteenOrMore = 0;
-		for (int i = 16; i < counts.length; i++) sixteenOrMore += counts[i];
-		assertTrue(sixteenOrMore > 0 && sixteenOrMore < 50_000 / 20, "16+ rolled " + sixteenOrMore + " times");
+		int twelveOrMore = 0;
+		for (int i = 12; i < counts.length; i++) twelveOrMore += counts[i];
+		assertTrue(twelveOrMore > 0 && twelveOrMore < 50_000 / 4, "12+ rolled " + twelveOrMore + " times");
 	}
 }

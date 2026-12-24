@@ -70,6 +70,17 @@ class SkipVoteTest {
 	}
 
 	@Test
+	void votePassesOnceTheOthersNoLongerCount() {
+		// Two of four voted to replace a Gauntlet task, then the other two did it.
+		SkipVote vote = new SkipVote();
+		vote.vote(a, List.of(a, b, c, d));
+		vote.vote(b, List.of(a, b, c, d));
+		assertFalse(vote.passes(List.of(a, b, c, d)));
+		assertEquals(SkipVote.Result.ALREADY_VOTED, vote.vote(a, List.of(a, b)));
+		assertTrue(vote.passes(List.of(a, b)));
+	}
+
+	@Test
 	void votesFromDepartedPlayersAreDropped() {
 		SkipVote vote = new SkipVote();
 		vote.vote(a, List.of(a, b, c));

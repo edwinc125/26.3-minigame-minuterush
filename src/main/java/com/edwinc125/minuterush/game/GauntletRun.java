@@ -69,7 +69,7 @@ final class GauntletRun {
 	/** Players already told they can skip their current task. */
 	private final Set<UUID> skipOffered = new HashSet<>();
 	/** Votes to replace a task for everyone, by task number. */
-	private final Map<Integer, Set<UUID>> replaceVotes = new HashMap<>();
+	private final Map<Integer, SkipVote> replaceVotes = new HashMap<>();
 	/** The tasks each player has begun (a rejoining player begins a task again only if they never did). */
 	private final Map<UUID, Set<Integer>> begun = new HashMap<>();
 	/** All tasks shown at once, done in any order; false: one at a time, in order. */
@@ -326,6 +326,7 @@ final class GauntletRun {
 		if (!finishers.isEmpty()) {
 			return new Result(finishers, false);
 		}
+		checkReplaceVotes(now);
 		growIfNeeded();
 		comebackHelp(now);
 		long left = ticksLeft(now);
@@ -704,22 +705,40 @@ final class GauntletRun {
 			return "Vote to replace opens in " + cooldown + (cooldown == 1 ? " second" : " seconds")
 				+ ". Give the task a chance first!";
 		}
-		List<UUID> eligible = host.activePlayers().stream().map(ServerPlayer::getUUID)
-			.filter(other -> !progress.hasDone(other, current)).toList();
-		Set<UUID> votes = replaceVotes.computeIfAbsent(current, ignored -> new HashSet<>());
-		if (!votes.add(id)) {
-			return "You already voted to replace this task (" + votes.size() + "/" + SkipVote.required(eligible.size())
-				+ ").";
-		}
-		votes.retainAll(eligible);
+		List<UUID> eligible = replaceVoters(current);
+		SkipVote vote = replaceVotes.computeIfAbsent(current, ignored -> new SkipVote());
 		int needed = SkipVote.required(eligible.size());
-		if (votes.size() < needed) {
-			host.broadcast(Component.literal(host.name(id) + " voted to replace task \"" + tasks.get(current).task()
-				.description() + "\" (" + votes.size() + "/" + needed + ").").withStyle(ChatFormatting.YELLOW));
-			return MinuteRushGame.VOTE_RECORDED;
+		return switch (vote.vote(id, eligible)) {
+			case NOT_ELIGIBLE -> "Only players who haven't done this task can vote to replace it.";
+			case ALREADY_VOTED -> "You already voted to replace this task (" + vote.count() + "/" + needed + ").";
+			case ACCEPTED -> {
+				host.broadcast(Component.literal(host.name(id) + " voted to replace task \"" + tasks.get(current).task()
+					.description() + "\" (" + vote.count() + "/" + needed + ").").withStyle(ChatFormatting.YELLOW));
+				yield MinuteRushGame.VOTE_RECORDED;
+			}
+			case PASSED -> {
+				replace(current, now, "Vote passed");
+				yield MinuteRushGame.VOTE_RECORDED;
+			}
+		};
+	}
+
+	/** Who may vote to replace a task: online players who haven't done it. */
+	private List<UUID> replaceVoters(int task) {
+		return host.activePlayers().stream().map(ServerPlayer::getUUID)
+			.filter(player -> !progress.hasDone(player, task)).toList();
+	}
+
+	/**
+	 * Passes votes that now have a majority because someone who hadn't voted did the task or left. Everyone who can
+	 * still vote may have voted already, so nobody could push such a vote through by voting again.
+	 */
+	private void checkReplaceVotes(long now) {
+		for (int task : List.copyOf(replaceVotes.keySet())) {
+			if (replaceVotes.get(task).passes(replaceVoters(task))) {
+				replace(task, now, "Vote passed");
+			}
 		}
-		replace(current, now, "Vote passed");
-		return MinuteRushGame.VOTE_RECORDED;
 	}
 
 	/** Swaps task {@code index} for a new one; players who already did it keep the credit. */
