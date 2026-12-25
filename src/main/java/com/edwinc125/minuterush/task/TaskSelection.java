@@ -26,7 +26,7 @@ public final class TaskSelection {
 		return recent.contains(id);
 	}
 
-	/** Prefer uncompleted, cooled-down tasks; only relax restrictions when necessary. */
+	/** Prefer uncompleted tasks that aren't recent; only relax restrictions when necessary. */
 	public static <T> List<T> eligible(List<T> candidates, Function<T, String> id,
 			Set<String> completed, Set<String> recent) {
 		List<T> uncompleted = candidates.stream().filter(candidate -> !completed.contains(id.apply(candidate))).toList();
@@ -35,6 +35,17 @@ public final class TaskSelection {
 		if (!uncompleted.isEmpty()) return uncompleted;
 		List<T> cooledDown = candidates.stream().filter(candidate -> !recent.contains(id.apply(candidate))).toList();
 		return cooledDown.isEmpty() ? candidates : cooledDown;
+	}
+
+	/** The candidates that resemble their neighbours least. */
+	static <T> List<T> leastClashing(List<T> candidates, java.util.function.ToIntFunction<? super T> clash) {
+		int[] scores = candidates.stream().mapToInt(clash).toArray();
+		int least = java.util.Arrays.stream(scores).min().orElse(0);
+		List<T> best = new java.util.ArrayList<>();
+		for (int i = 0; i < scores.length; i++) {
+			if (scores[i] == least) best.add(candidates.get(i));
+		}
+		return best;
 	}
 
 	public static <T extends Weighted> T chooseWeighted(RandomGenerator random, List<T> candidates) {

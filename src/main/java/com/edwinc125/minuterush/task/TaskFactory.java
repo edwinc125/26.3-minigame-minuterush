@@ -45,17 +45,31 @@ public final class TaskFactory {
 			selection -> possible.test(selection.id()), mix);
 	}
 
-	/** As {@link #next}, with a test that can also look at a task's difficulty (used to fill Gauntlet lists). */
+	/** As {@link #next}, with a test that can also look at a task's difficulty. */
 	public static Selection nextMatching(ServerLevel level, Random random, Set<String> recent, Set<String> completed,
 			boolean allowPlayerInteraction, java.util.function.Predicate<Selection> possible, DifficultyMix mix) {
+		return nextMatching(level, random, recent, completed, allowPlayerInteraction, possible, mix, id -> 0);
+	}
+
+	/**
+	 * As above, picking from the tasks that resemble their neighbours least.
+	 *
+	 * @param recent    keys ({@link TaskVariety#key}) of tasks to avoid while others are left
+	 * @param completed keys of tasks to avoid even when that means giving a recent one
+	 * @param clash     how much a task resembles its neighbours (see {@link TaskVariety#clash}); the lowest are picked from
+	 */
+	public static Selection nextMatching(ServerLevel level, Random random, Set<String> recent, Set<String> completed,
+			boolean allowPlayerInteraction, java.util.function.Predicate<Selection> possible, DifficultyMix mix,
+			java.util.function.ToIntFunction<String> clash) {
 		List<Selection> candidates = all(level, random);
 		if (!allowPlayerInteraction) {
 			candidates.removeIf(selection -> isPlayerTask(selection.id()));
 		}
 		candidates.removeIf(selection -> !possible.test(selection));
-		List<Selection> available = TaskSelection.eligible(candidates, Selection::id, completed, recent);
+		List<Selection> available = TaskSelection.eligible(candidates,
+			selection -> TaskVariety.key(selection.id()), completed, recent);
 		if (mix == null) {
-			return TaskSelection.chooseWeighted(random, available);
+			return chooseVaried(random, available, clash);
 		}
 		// Pick a tier by the mix's percentages, then a task inside it by the usual weights. Tiers with no
 		// available task drop out and the others share their percentage.
@@ -67,10 +81,16 @@ public final class TaskFactory {
 			}
 		}
 		if (byTier.isEmpty()) {
-			return TaskSelection.chooseWeighted(random, available);
+			return chooseVaried(random, available, clash);
 		}
 		DifficultyMix.Tier tier = TaskSelection.chooseWeighted(random, List.copyOf(byTier.keySet()), mix::share);
-		return TaskSelection.chooseWeighted(random, byTier.get(tier));
+		return chooseVaried(random, byTier.get(tier), clash);
+	}
+
+	private static Selection chooseVaried(Random random, List<Selection> candidates,
+			java.util.function.ToIntFunction<String> clash) {
+		return TaskSelection.chooseWeighted(random,
+			TaskSelection.leastClashing(candidates, selection -> clash.applyAsInt(selection.id())));
 	}
 
 	/** Every task in the pool, before arena, player-count, recency and difficulty filtering. */
