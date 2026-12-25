@@ -958,14 +958,15 @@ public final class MinuteRushGame {
 	 */
 	private void prepareNextRound() {
 		java.util.Collection<ServerPlayer> players = activePlayers();
-		nextSelection = TaskFactory.next(server.overworld(), random, taskHistory.recent(),
+		nextSelection = TaskFactory.nextMatching(server.overworld(), random, taskHistory.shown(),
 			taskHistory.completed(),
-			players.size() > 1, id -> arena.taskAvailable(id) && arena.taskPossibleNow(id, players, config, matchTicks)
-				&& !(id.startsWith(com.edwinc125.minuterush.task.TriviaCatalog.QUESTION_PREFIX)
-					&& triviaHistory().isRecent(id)),
+			players.size() > 1, selection -> arena.taskAvailable(selection.id())
+				&& arena.taskPossibleNow(selection.id(), players, config, matchTicks)
+				&& !(selection.id().startsWith(com.edwinc125.minuterush.task.TriviaCatalog.QUESTION_PREFIX)
+					&& triviaHistory().isRecent(selection.id())),
 			// N counts everyone in the match, including anyone briefly disconnected (they can rejoin). Counting only
 			// online players would let one dropped connection end the warm-up early, with no way back.
-			difficultyProgress.next(config.difficulty(), participants.size(), matchTicks));
+			difficultyProgress.next(config.difficulty(), participants.size(), matchTicks), taskHistory::clash);
 		notePhaseChange();
 		nextDouble = config.doublePoints() && RoundPoints.rollDoubleRound(random, nextSelection.difficulty());
 		if (nextDouble) {

@@ -6,6 +6,7 @@ import com.edwinc125.minuterush.task.MatchDifficulty;
 import com.edwinc125.minuterush.task.MinuteRushTask;
 import com.edwinc125.minuterush.task.TaskDifficulty;
 import com.edwinc125.minuterush.task.TaskFactory;
+import com.edwinc125.minuterush.task.TaskVariety;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -66,6 +67,8 @@ final class GauntletRun {
 	private final GauntletProgress progress;
 	private final Map<UUID, ServerBossEvent> bossbars = new HashMap<>();
 	private final PersonalSidebar sidebar = new PersonalSidebar();
+	/** Keys of every task this list has had, replaced ones included, so none comes back. */
+	private final Set<String> used = new HashSet<>();
 	/** Players already told they can skip their current task. */
 	private final Set<UUID> skipOffered = new HashSet<>();
 	/** Votes to replace a task for everyone, by task number. */
@@ -101,12 +104,16 @@ final class GauntletRun {
 	private int warningsGiven;
 	private boolean warmUpOver;
 
-	/** Picks a task for a list slot, avoiding the ids given. */
+	/**
+	 * Picks a task for a list slot, avoiding the keys given ({@link TaskVariety#key}) and, where it can, tasks like those
+	 * around the slot in {@code list}, the ids of the tasks so far.
+	 */
 	interface Picker {
-		TaskFactory.Selection pick(int slot, Set<String> avoid);
+		TaskFactory.Selection pick(int slot, Set<String> avoid, List<String> list);
 
 		/** As {@link #pick}, but only from one difficulty tier; throws IllegalArgumentException when none fits. */
-		TaskFactory.Selection pickTier(int slot, Set<String> avoid, com.edwinc125.minuterush.task.DifficultyMix.Tier tier);
+		TaskFactory.Selection pickTier(int slot, Set<String> avoid, List<String> list,
+			com.edwinc125.minuterush.task.DifficultyMix.Tier tier);
 	}
 
 	private GauntletRun(Host host, MinuteRushConfig config, List<TaskFactory.Selection> tasks, Picker picker) {
@@ -115,6 +122,9 @@ final class GauntletRun {
 		this.difficulty = config.effectiveDifficulty();
 		this.tasks = new ArrayList<>(tasks);
 		this.picker = picker;
+		for (TaskFactory.Selection selection : tasks) {
+			used.add(TaskVariety.key(selection.id()));
+		}
 		this.progress = new GauntletProgress(tasks.size());
 		this.limitTicks = config.runMinutes() * 60L * 20L;
 		this.timeAttack = config.mode() == com.edwinc125.minuterush.config.GameMode.TIME_ATTACK;
@@ -132,19 +142,20 @@ final class GauntletRun {
 		MatchDifficulty difficulty = config.effectiveDifficulty();
 		Picker picker = new Picker() {
 			@Override
-			public TaskFactory.Selection pick(int slot, Set<String> avoid) {
-				return pickWith(slot, avoid, null);
+			public TaskFactory.Selection pick(int slot, Set<String> avoid, List<String> list) {
+				return pickWith(slot, avoid, list, null);
 			}
 
 			@Override
-			public TaskFactory.Selection pickTier(int slot, Set<String> avoid,
+			public TaskFactory.Selection pickTier(int slot, Set<String> avoid, List<String> list,
 					com.edwinc125.minuterush.task.DifficultyMix.Tier tier) {
-				return pickWith(slot, avoid, tier);
+				return pickWith(slot, avoid, list, tier);
 			}
 
-			private TaskFactory.Selection pickWith(int slot, Set<String> avoid,
+			private TaskFactory.Selection pickWith(int slot, Set<String> avoid, List<String> list,
 					com.edwinc125.minuterush.task.DifficultyMix.Tier tier) {
-				Predicate<TaskFactory.Selection> fits = selection -> !avoid.contains(selection.id())
+				java.util.function.ToIntFunction<String> clash = id -> TaskVariety.clash(id, list, slot);
+				Predicate<TaskFactory.Selection> fits = selection -> !avoid.contains(TaskVariety.key(selection.id()))
 					&& possible.test(selection.id())
 					&& (timeAttack
 						? GauntletRules.allowedFrom(selection.id(), selection.difficulty(), slot,
@@ -153,26 +164,30 @@ final class GauntletRun {
 				if (tier != null) {
 					return TaskFactory.nextMatching(level, random, Set.of(), avoid, false,
 						fits.and(selection -> com.edwinc125.minuterush.task.DifficultyMix.Tier.of(selection.difficulty()) == tier),
-						null);
+						null, clash);
 				}
 				try {
 					return TaskFactory.nextMatching(level, random, Set.of(), avoid, false, fits,
-						timeAttack ? GauntletRules.timeAttackMix(slot, difficulty) : GauntletRules.mix(slot, difficulty));
+						timeAttack ? GauntletRules.timeAttackMix(slot, difficulty) : GauntletRules.mix(slot, difficulty), clash);
 				} catch (IllegalArgumentException empty) {
 					// Nothing fits the slot's rules: take any task that is possible and not already in the list.
 					return TaskFactory.nextMatching(level, random, Set.of(), avoid, false,
-						selection -> possible.test(selection.id()) && !GauntletRules.timeSensitive(selection.id()), null);
+						selection -> possible.test(selection.id()) && !GauntletRules.timeSensitive(selection.id()), null, clash);
 				}
 			}
 		};
 		List<TaskFactory.Selection> tasks = new ArrayList<>();
 		Set<String> picked = new HashSet<>();
 		for (int slot = 0; slot < count; slot++) {
-			TaskFactory.Selection selection = picker.pick(slot, picked);
+			TaskFactory.Selection selection = picker.pick(slot, picked, ids(tasks));
 			tasks.add(selection);
-			picked.add(selection.id());
+			picked.add(TaskVariety.key(selection.id()));
 		}
 		return new GauntletRun(host, config, tasks, picker);
+	}
+
+	private static List<String> ids(List<TaskFactory.Selection> tasks) {
+		return tasks.stream().map(TaskFactory.Selection::id).toList();
 	}
 
 	List<TaskFactory.Selection> tasks() {
@@ -442,17 +457,13 @@ final class GauntletRun {
 		}
 	}
 
-	private void grow() {
-		Set<String> avoid = new HashSet<>();
-		for (TaskFactory.Selection selection : tasks) {
-			avoid.add(selection.id());
-		}
+	void grow() {
 		int target = tasks.size() + GauntletRules.TIME_ATTACK_GROW_BY;
 		try {
 			while (tasks.size() < target) {
-				TaskFactory.Selection selection = picker.pick(tasks.size(), avoid);
+				TaskFactory.Selection selection = picker.pick(tasks.size(), used, ids(tasks));
 				tasks.add(selection);
-				avoid.add(selection.id());
+				used.add(TaskVariety.key(selection.id()));
 			}
 		} catch (IllegalArgumentException noneLeft) {
 			growFailed = true;
@@ -724,10 +735,6 @@ final class GauntletRun {
 
 	/** Swaps task {@code index} for a new one; players who already did it keep the credit. */
 	String replace(int index, long now, String reason) {
-		Set<String> avoid = new HashSet<>();
-		for (TaskFactory.Selection selection : tasks) {
-			avoid.add(selection.id());
-		}
 		String old = tasks.get(index).task().description();
 		// Same difficulty tier as the old task, so a Hard task isn't swapped for an Easy one; one tier lower if none fits.
 		com.edwinc125.minuterush.task.DifficultyMix.Tier tier =
@@ -735,16 +742,17 @@ final class GauntletRun {
 		TaskFactory.Selection replacement = null;
 		for (com.edwinc125.minuterush.task.DifficultyMix.Tier tryTier : GauntletRules.replacementTiers(tier)) {
 			try {
-				replacement = picker.pickTier(index, avoid, tryTier);
+				replacement = picker.pickTier(index, used, ids(tasks), tryTier);
 				break;
 			} catch (IllegalArgumentException none) {
 				// Try the next tier down.
 			}
 		}
 		if (replacement == null) {
-			replacement = picker.pick(index, avoid);
+			replacement = picker.pick(index, used, ids(tasks));
 		}
 		tasks.set(index, replacement);
+		used.add(TaskVariety.key(replacement.id()));
 		replaceVotes.remove(index);
 		boolean easier = com.edwinc125.minuterush.task.DifficultyMix.Tier.of(replacement.difficulty()).ordinal() < tier.ordinal();
 		host.broadcast(Component.literal(reason + ": \"" + old + "\" is replaced with \""

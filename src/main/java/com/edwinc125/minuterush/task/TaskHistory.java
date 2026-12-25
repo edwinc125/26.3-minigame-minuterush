@@ -1,35 +1,43 @@
 package com.edwinc125.minuterush.task;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
-/** Match-scoped task history, keyed by the catalog's stable task IDs. */
+/** The tasks one match has had, by {@link TaskVariety#key}, so that none comes up twice. */
 public final class TaskHistory {
-	private static final int COOLDOWN_SIZE = 5;
 	private final Set<String> completed = new HashSet<>();
-	private final Deque<String> recent = new ArrayDeque<>();
+	private final List<String> selected = new ArrayList<>();
+	private final Set<String> shown = new HashSet<>();
 
 	public void selected(String id) {
-		recent.addLast(id);
-		while (recent.size() > COOLDOWN_SIZE) recent.removeFirst();
+		selected.add(id);
+		shown.add(TaskVariety.key(id));
 	}
 
 	public void completed(String id) {
-		completed.add(id);
+		completed.add(TaskVariety.key(id));
 	}
 
+	/** Keys of the tasks someone completed. */
 	public Set<String> completed() {
 		return Set.copyOf(completed);
 	}
 
-	public Set<String> recent() {
-		return Set.copyOf(recent);
+	/** Keys of every task this match has had, including skipped and timed-out ones. */
+	public Set<String> shown() {
+		return Set.copyOf(shown);
+	}
+
+	/** How much a task resembles the last few (see {@link TaskVariety#clash}). */
+	public int clash(String id) {
+		return TaskVariety.clash(id, selected, selected.size());
 	}
 
 	public void clear() {
 		completed.clear();
-		recent.clear();
+		selected.clear();
+		shown.clear();
 	}
 }
