@@ -13,8 +13,11 @@ import java.util.Map;
  *   <li><b>Where the raw material is</b> ({@link Source}): on the surface everywhere (0), near the surface or in
  *       a specific biome (1), a mob drop or something underground (2), deep underground or only in villages (3),
  *       rare (5: diamonds, emeralds).</li>
- *   <li><b>Smelting</b> +1 (a furnace, fuel and waiting); smelting a lot of items +2.</li>
- *   <li><b>A lot of a scarce input</b> +1, e.g. 3 wool (three sheep), 5 or more ingots for armour, 8 terracotta.</li>
+ *   <li><b>Smelting</b> +1 and at least 2 (a furnace, fuel and waiting); smelting three items or more +2; seven or
+ *       more +3 and at least 5, since that takes over a minute in one furnace.</li>
+ *   <li><b>A lot of a scarce input</b> +1, e.g. 3 wool (three sheep), 5 or more ingots for armour, 8 terracotta;
+ *       +2 for six or more iron ingots, a minute of smelting on their own.</li>
+ *   <li><b>An iron pickaxe</b> +1: gold and redstone ore drop nothing without one.</li>
  *   <li><b>An extra processing step</b> +1 that is more than one more click in the crafting grid (water on
  *       concrete powder, a second trip to the furnace).</li>
  *   <li><b>Two different scarce ingredients</b>: the harder one, +1 ({@link Cost#and}). Gathering wool and a dye
@@ -27,7 +30,8 @@ import java.util.Map;
  *
  * <p>So a white bed (3 wool from sheep) is Medium, a red bed (wool and a poppy) is Medium, and a green bed
  * (wool and cactus from a desert, smelted) is Hard; iron tools are Medium (underground and smelted), iron armour
- * is Medium but needs more, gold armour is Hard (deep, smelted, lots of it) and diamonds are always Hard.
+ * is Medium, or Hard when it takes six ingots or more, gold is Hard (deep, needs an iron pickaxe, smelted) and
+ * diamonds are always Hard.
  *
  * <p>Biome and structure availability is a separate check ({@link TaskRequirements}): a jungle log is Easy, but is
  * only drawn when a jungle is inside the border.
@@ -60,14 +64,19 @@ public final class Obtainability {
 			return new Cost(source.points);
 		}
 
-		/** Needs a furnace. */
+		/** Needs a furnace: at least Medium, however common the raw material is. */
 		public Cost smelt() {
-			return new Cost(points + 1);
+			return new Cost(Math.max(points + 1, 2));
 		}
 
-		/** Needs a lot of items smelted (four or more). */
+		/** Needs three or more items smelted. */
 		public Cost smeltMany() {
 			return new Cost(points + 2);
+		}
+
+		/** Needs seven or more items smelted: over a minute in one furnace, so always Hard. */
+		public Cost smeltLots() {
+			return new Cost(Math.max(points + 3, 5));
 		}
 
 		/** Needs a lot of a scarce input. */
@@ -103,8 +112,10 @@ public final class Obtainability {
 	static final Cost COAL = LOCAL;
 	static final Cost COPPER_INGOT = LOCAL.smelt();
 	static final Cost IRON_INGOT = UNDERGROUND.smelt();
-	static final Cost GOLD_INGOT = DEEP.smelt();
-	static final Cost REDSTONE = DEEP;
+	/** Gold and redstone ore also need an iron pickaxe. */
+	static final Cost RAW_GOLD = DEEP.step();
+	static final Cost REDSTONE = DEEP.step();
+	static final Cost GOLD_INGOT = RAW_GOLD.smelt();
 	static final Cost DIAMOND = RARE;
 	static final Cost WOOL = MOB;
 	static final Cost LEATHER = MOB;
@@ -156,23 +167,29 @@ public final class Obtainability {
 			"pale-oak-planks", "poplar-planks", "bamboo-planks", "oak-sapling", "dandelion", "poppy", "oxeye-daisy");
 		// A little searching, a specific biome, or an axe
 		basic(LOCAL, "coarse-dirt", "mud", "red-sand", "clay", "snow-block", "cactus", "blue-orchid", "sunflower",
-			"sugar-cane", "bamboo", "shelf-mushroom", "poplar-sapling", "red-poplar-leaves", "orange-poplar-leaves",
-			"yellow-poplar-leaves", "red-shrub", "leaf-litter", "coal", "raw-copper", "flint", "torch");
+			"sugar-cane", "bamboo", "shelf-mushroom", "poplar-sapling", "red-shrub", "leaf-litter",
+			"coal", "raw-copper", "flint", "torch");
 		for (String wood : new String[] {"oak", "spruce", "birch", "jungle", "acacia", "dark-oak", "mangrove", "cherry",
 				"pale-oak", "poplar"}) {
 			basic(LOCAL, "stripped-" + wood + "-log", "stripped-" + wood + "-wood");
 		}
 		basic(LOCAL, "stripped-bamboo-block", "stripped-crimson-stem", "stripped-crimson-hyphae",
 			"stripped-warped-stem", "stripped-warped-hyphae");
+		// Breaking leaves is quick, but getting the block takes shears (see basic(String, String)).
+		basic(LOCAL.and(IRON_INGOT), "red-poplar-leaves", "orange-poplar-leaves", "yellow-poplar-leaves");
 		// Apples drop from about one oak leaf block in 200, so a handful takes a lot of leaves.
 		BASIC.put("apple", LOCAL.many());
 		// Mob drops and things found underground
 		basic(MOB, "leather", "string", "bone", "feather", "ink-sac", "white-wool");
-		basic(UNDERGROUND, "raw-iron", "deepslate", "cobbled-deepslate", "tuff", "rooted-dirt");
+		basic(UNDERGROUND, "raw-iron", "deepslate", "cobbled-deepslate", "tuff");
+		// Rooted dirt is only under azalea trees and in lush caves.
+		basic(RARE, "rooted-dirt");
 		BASIC.put("red-wool", dyedWool(WOOL, "red"));
 		BASIC.put("blue-wool", dyedWool(WOOL, "blue"));
 		// Deep ores, dark underground water, villages
-		basic(DEEP, "raw-gold", "redstone-dust", "lapis-lazuli", "glow-ink-sac");
+		basic(DEEP, "lapis-lazuli", "glow-ink-sac");
+		BASIC.put("raw-gold", RAW_GOLD);
+		BASIC.put("redstone-dust", REDSTONE);
 		// More mob drops: animals and fish, and hostile mobs (only offered at night)
 		basic(MOB, "raw-beef", "raw-porkchop", "raw-chicken", "raw-mutton", "raw-cod", "raw-salmon", "rotten-flesh",
 			"arrow", "spider-eye");
@@ -202,9 +219,9 @@ public final class Obtainability {
 		crafted(COAL, "craft-torch", "craft-campfire");
 		crafted(GLASS, "craft-glass");
 		crafted(SURFACE.smeltMany(), "craft-glass-pane");
-		// Leather armour takes 4 to 8 leather: several cows
-		crafted(LEATHER.many(), "craft-leather-helmet", "craft-leather-chestplate", "craft-leather-leggings",
-			"craft-leather-boots");
+		// A cow drops one leather on average: four or five for boots and a helmet, seven or eight for the rest
+		crafted(LEATHER.many(), "craft-leather-helmet", "craft-leather-boots");
+		crafted(new Cost(5), "craft-leather-chestplate", "craft-leather-leggings");
 		crafted(LEATHER, "craft-item-frame");
 		crafted(WOOL, "craft-painting");
 		crafted(STRING, "craft-fishing-rod");
@@ -212,22 +229,23 @@ public final class Obtainability {
 		// Copper: near the surface, but smelted
 		crafted(COPPER_INGOT, "craft-copper-sword", "craft-copper-shovel", "craft-copper-pickaxe", "craft-copper-axe",
 			"craft-copper-hoe", "craft-copper-spear", "craft-lightning-rod");
-		crafted(COPPER_INGOT.many(), "craft-copper-helmet", "craft-copper-chestplate", "craft-copper-leggings",
-			"craft-copper-boots");
+		crafted(COPPER_INGOT.many(), "craft-copper-helmet", "craft-copper-boots");
+		crafted(LOCAL.smeltLots(), "craft-copper-chestplate", "craft-copper-leggings");
 		// Clay: bricks are smelted clay balls
 		crafted(CLAY.smelt(), "craft-brick");
 		crafted(CLAY.smeltMany(), "craft-bricks", "craft-flower-pot");
 		crafted(SMOOTH_STONE, "craft-armor-stand");
 		crafted(LOCAL.many(), "craft-mushroom-stew");
-		// Iron: underground and smelted; armour and blocks need five or more ingots
+		// Iron: underground and smelted; armour and blocks need four or more ingots, some six or more
 		crafted(IRON_INGOT, "craft-iron-sword", "craft-iron-pickaxe", "craft-iron-axe", "craft-iron-shovel",
 			"craft-iron-hoe", "craft-iron-spear", "craft-iron-bucket", "craft-shears", "craft-flint-and-steel",
 			"craft-shield", "craft-lantern", "craft-iron-chain");
-		crafted(IRON_INGOT.many(), "craft-iron-helmet", "craft-iron-chestplate", "craft-iron-leggings",
-			"craft-iron-boots", "craft-iron-door", "craft-iron-trapdoor", "craft-iron-bars", "craft-minecart");
+		crafted(IRON_INGOT.many(), "craft-iron-helmet", "craft-iron-boots", "craft-iron-trapdoor", "craft-minecart");
+		crafted(IRON_INGOT.many().many(), "craft-iron-chestplate", "craft-iron-leggings", "craft-iron-door",
+			"craft-iron-bars");
 		crafted(IRON_INGOT.many().and(SMOOTH_STONE), "craft-blast-furnace");
 		crafted(IRON_INGOT.many().and(REDSTONE), "craft-compass");
-		// Gold: deep and smelted; armour needs five or more ingots
+		// Gold: deep, needs an iron pickaxe and smelted; armour needs five or more ingots
 		crafted(GOLD_INGOT, "craft-golden-sword", "craft-golden-pickaxe", "craft-golden-axe", "craft-golden-shovel",
 			"craft-golden-hoe", "craft-golden-spear");
 		crafted(GOLD_INGOT.many(), "craft-golden-helmet", "craft-golden-chestplate", "craft-golden-leggings",
@@ -244,14 +262,14 @@ public final class Obtainability {
 		crafted(new Cost(5), "craft-tnt", "craft-bookshelf", "craft-spyglass");
 		crafted(new Cost(6), "craft-cake");
 
-		// Stone catalog. Stone is smelted from cobblestone: one furnace load for a slab, a stack for anything that
-		// needs four or more (stairs, bricks); smooth stone is smelted twice.
-		stone(STONE, "stone", "stone_slab");
-		stone(SURFACE.smeltMany(), "stone_stairs", "smooth_stone", "smooth_stone_slab", "stone_bricks",
+		// Stone catalog. Stone is smelted from cobblestone: one block is one smelt, slabs need three and stairs and
+		// bricks four or more; smooth stone is smelted twice.
+		stone(STONE, "stone");
+		stone(SURFACE.smeltMany(), "stone_slab", "stone_stairs", "smooth_stone", "smooth_stone_slab", "stone_bricks",
 			"stone_brick_slab", "stone_brick_stairs", "stone_brick_wall", "chiseled_stone_bricks");
 		stone(SURFACE.smeltMany().step(), "cracked_stone_bricks");
-		// Mossy: moss from lush caves or vines from jungles and swamps, on top of stone bricks.
-		stone(SURFACE.smeltMany().and(LOCAL).many(), "mossy_stone_bricks", "mossy_stone_brick_slab",
+		// Mossy: vines from jungles and swamps, cut with shears, on top of stone bricks.
+		stone(SURFACE.smeltMany().and(LOCAL.and(IRON_INGOT)), "mossy_stone_bricks", "mossy_stone_brick_slab",
 			"mossy_stone_brick_stairs", "mossy_stone_brick_wall");
 		// Granite, diorite and andesite are in exposed stone everywhere and need no furnace.
 		for (String rock : new String[] {"granite", "diorite", "andesite"}) {
@@ -285,6 +303,11 @@ public final class Obtainability {
 
 	private static void stone(Cost cost, String... paths) {
 		for (String path : paths) STONE_BLOCKS.put(path, cost);
+	}
+
+	/** Cost of a {@link BasicTaskCatalog} task: breaking poplar leaves needs no shears, unlike having the block. */
+	static Cost basic(String subject, String action) {
+		return subject.endsWith("-poplar-leaves") && action.equals("mine") ? LOCAL : basic(subject);
 	}
 
 	/** Cost of a {@link BasicTaskCatalog} subject, or null if it is not listed. */
@@ -324,10 +347,10 @@ public final class Obtainability {
 			case "concrete-powder" -> any ? dye("white") : dyed(SURFACE, colour);
 			case "concrete", "concrete-slab", "concrete-stairs" -> (any ? dye("white") : dyed(SURFACE, colour)).step();
 			// Eight smelted sand around one dye.
-			case "stained-glass" -> any ? SURFACE.smeltMany().and(dye("white")) : dyed(SURFACE.smeltMany(), colour);
+			case "stained-glass" -> any ? SURFACE.smeltLots() : dyed(SURFACE.smeltLots(), colour);
 			// Eight terracotta (32 clay balls, smelted) around one dye; glazed terracotta is smelted again.
-			case "dyed-terracotta" -> any ? TERRACOTTA.many().and(dye("white")) : dyed(TERRACOTTA.many(), colour);
-			case "glazed-terracotta" -> (any ? TERRACOTTA.many().and(dye("white")) : dyed(TERRACOTTA.many(), colour))
+			case "dyed-terracotta" -> any ? CLAY.smeltLots() : dyed(CLAY.smeltLots(), colour);
+			case "glazed-terracotta" -> (any ? CLAY.smeltLots() : dyed(CLAY.smeltLots(), colour))
 				.smelt();
 			default -> throw new IllegalArgumentException("Unknown colour family: " + family);
 		};

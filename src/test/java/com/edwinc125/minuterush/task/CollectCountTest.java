@@ -46,6 +46,36 @@ class CollectCountTest {
 		assertEquals(2, mode(histogram(TaskDifficulty.HARD, 50_000)));
 	}
 
+	private static TaskDifficulty collect(String subject, int count) {
+		return CollectCount.difficulty("basic:" + subject + ":collect", count);
+	}
+
+	@Test
+	void theAmountAndTheItemSetTheDifficulty() {
+		assertEquals(TaskDifficulty.MEDIUM, collect("apple", 2));
+		assertEquals(TaskDifficulty.HARD, collect("apple", 7));
+		assertEquals(TaskDifficulty.EASY, collect("dirt", 32));
+		assertEquals(TaskDifficulty.EASY, collect("cobblestone", 32));
+		assertEquals(TaskDifficulty.MEDIUM, collect("cobbled-deepslate", 16));
+		assertEquals(TaskDifficulty.EASY, collect("oak-log", 8));
+		assertEquals(TaskDifficulty.MEDIUM, collect("oak-log", 20));
+		assertEquals(TaskDifficulty.MEDIUM, collect("oak-sapling", 4));
+		assertEquals(TaskDifficulty.HARD, collect("oak-sapling", 8));
+		assertEquals(TaskDifficulty.HARD, collect("leather", 8));
+		assertEquals(TaskDifficulty.HARD, collect("diamond", 2));
+	}
+
+	@Test
+	void everyCollectableItemHasAComfortableAmount() {
+		net.minecraft.SharedConstants.tryDetectVersion();
+		net.minecraft.server.Bootstrap.bootStrap();
+		for (BasicTaskCatalog.Entry entry : BasicTaskCatalog.entries()) {
+			if (entry.collect()) {
+				assertTrue(CollectCount.comfortable(entry.id()) != null, entry.id());
+			}
+		}
+	}
+
 	@Test
 	void easyRoundsSometimesAskForMore() {
 		int[] counts = histogram(TaskDifficulty.EASY, 50_000);

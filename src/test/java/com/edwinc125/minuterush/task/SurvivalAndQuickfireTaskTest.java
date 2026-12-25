@@ -151,7 +151,11 @@ class SurvivalAndQuickfireTaskTest {
 	@Test
 	void timingRules() {
 		assertFalse(TaskTiming.fitsRound("reach-y-0", 45, 0));
-		assertTrue(TaskTiming.fitsRound("reach-y-0", 60, 0));
+		assertFalse(TaskTiming.fitsRound("reach-y-0", 60, 0));
+		assertTrue(TaskTiming.fitsRound("reach-y-0", 75, 0));
+		assertTrue(TaskTiming.fitsRound("reach-y-120", 60, 0));
+		assertFalse(TaskTiming.fitsRound("reach-y-140", 60, 0));
+		assertFalse(TaskTiming.fitsTimeOfDay("basic:string:collect", 6000, false, 1300));
 		assertFalse(TaskTiming.fitsRound("reach-y-20", 30, 0));
 		assertFalse(TaskTiming.fitsRound("throw-egg", 60, 5 * 60 * 20));
 		assertTrue(TaskTiming.fitsRound("throw-egg", 60, 10 * 60 * 20));
@@ -196,7 +200,8 @@ class SurvivalAndQuickfireTaskTest {
 			assertTrue(ids.contains(id), id);
 		}
 		assertEquals(TaskDifficulty.SIMPLE, TaskDifficulty.of("quickfire-trivia:hearts"));
-		assertEquals(TaskDifficulty.EASY, TaskDifficulty.of("breed-chicken"));
+		assertEquals(TaskDifficulty.MEDIUM, TaskDifficulty.of("breed-chicken"));
+		assertEquals(TaskDifficulty.HARD, TaskDifficulty.of("use-map"));
 		assertEquals(TaskDifficulty.MEDIUM, TaskDifficulty.of("reach-y-0"));
 		assertTrue(TaskFactory.isPlayerTask("quickfire-near-player"));
 		assertNotNull(TaskRequirements.of("breed-cow"));

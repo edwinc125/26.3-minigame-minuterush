@@ -141,6 +141,28 @@ public final class GauntletRules {
 		return true;
 	}
 
+	/** Match time when players are expected to reach a slot: about 45 s a task in Time Attack, up to 2 min in a Gauntlet. */
+	static long expectedTicks(int slot, boolean timeAttack, int minutes, int count) {
+		int seconds = timeAttack ? 45 : Math.min(120, secondsPerTask(minutes, count));
+		return slot * seconds * 20L;
+	}
+
+	/**
+	 * Whether it should be the right time of day for a task: when players reach its slot, or at some point in the match
+	 * if they can do the tasks in any order. {@code startTime} is the time of day when the match starts.
+	 */
+	static boolean fitsClock(String id, int slot, boolean timeAttack, boolean anyOrder, int minutes, int count,
+			long startTime) {
+		long from = startTime + (anyOrder ? 0 : expectedTicks(slot, timeAttack, minutes, count));
+		long to = anyOrder ? startTime + minutes * 60L * 20L : from;
+		for (long time = from; time <= to; time += 60 * 20) {
+			if (TaskTiming.fitsTimeOfDay(id, time, false, 60 * 20)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Seconds per task in a Gauntlet, used to judge how far away a biome task may be. */
 	static int secondsPerTask(int minutes, int count) {
 		return Math.max(60, minutes * 60 / Math.max(1, count));

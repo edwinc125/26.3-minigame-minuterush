@@ -26,15 +26,20 @@ public final class TaskTiming {
 		"death-medium-enderman", "eat-rotten-flesh", "eat-spider-eye",
 		"basic:rotten-flesh:collect", "basic:rotten-flesh:hold", "basic:arrow:collect", "basic:arrow:hold",
 		"basic:spider-eye:collect", "basic:spider-eye:hold", "basic:gunpowder:collect", "basic:gunpowder:hold",
-		"basic:ender-pearl:collect", "basic:ender-pearl:hold");
+		"basic:ender-pearl:collect", "basic:ender-pearl:hold", "basic:string:collect", "basic:string:hold",
+		"basic:bone:collect", "basic:bone:hold", "projectile-damage");
 
 	/** The shortest round a task fits in, in seconds; 0 if any round length works. */
 	public static int minRoundSeconds(String taskId) {
 		return switch (taskId) {
-			// About 65 blocks of digging: 40 s or more even straight down with a stone pickaxe.
-			case "reach-y-0" -> 60;
-			// 45 blocks of digging, or pillaring 50 to 70 blocks up from sea level.
-			case "reach-y-20", "reach-y-120", "reach-y-140" -> 45;
+			// Pillaring about 75 blocks up from sea level, after gathering as many: a minute without mountains.
+			case "reach-y-140" -> 90;
+			// About 65 blocks of digging: 40 s or more straight down with a stone pickaxe, which has to be made first.
+			case "reach-y-0" -> 75;
+			// 45 blocks of digging, or 55 blocks up.
+			case "reach-y-20", "reach-y-120" -> 60;
+			// About 35 blocks up.
+			case "reach-y-100" -> 45;
 			// 15 s of air, then about 10 s of damage.
 			case "death-easy-drown" -> 45;
 			default -> 0;

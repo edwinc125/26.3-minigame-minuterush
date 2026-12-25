@@ -147,9 +147,9 @@ public final class TaskFactory {
 			}
 			if (entry.collect()) {
 				String id = "basic:" + entry.id() + ":collect";
-				candidates.add(new Selection(id,
-					new CollectItemTask(entry.item(), CollectCount.roll(random, TaskDifficulty.of(id))),
-					entry.rarityWeight(), "collect"));
+				int count = CollectCount.roll(random, TaskDifficulty.of(id));
+				candidates.add(new Selection(id, new CollectItemTask(entry.item(), count), entry.rarityWeight(),
+					"collect", CollectCount.difficulty(id, count)));
 			}
 			if (entry.hold()) {
 				candidates.add(new Selection("basic:" + entry.id() + ":hold",
@@ -448,7 +448,6 @@ public final class TaskFactory {
 		candidates.add(new Selection("eat-rotten-flesh", new ConsumeItemTask(Items.ROTTEN_FLESH)));
 		candidates.add(new Selection("eat-spider-eye", new ConsumeItemTask(Items.SPIDER_EYE)));
 		candidates.add(new Selection("eat-suspicious-stew", new ConsumeItemTask(Items.SUSPICIOUS_STEW)));
-		candidates.add(new Selection("eat-poisonous-potato", new ConsumeItemTask(Items.POISONOUS_POTATO)));
 		candidates.add(new Selection("eat-pufferfish", new ConsumeItemTask(Items.PUFFERFISH)));
 		candidates.add(new Selection("drink-milk", new ConsumeItemTask(Items.MILK_BUCKET)));
 		candidates.add(new Selection("drink-potion", new ConsumeItemTask(Items.POTION, true)));
@@ -478,8 +477,8 @@ public final class TaskFactory {
 		death(candidates, "easy-fall", "fall", "Fall to your death");
 		death(candidates, "easy-suffocation", "suffocation", "Die by suffocation");
 		death(candidates, "easy-drown", "drown", "Drown");
-		death(candidates, "easy-fire", "fire", "Die from fire damage");
-		death(candidates, "easy-lava", "lava", "Die from lava");
+		death(candidates, "medium-fire", "fire", "Die from fire damage");
+		death(candidates, "medium-lava", "lava", "Die from lava");
 		death(candidates, "easy-hostile", "hostile", "Be killed by a hostile mob");
 		for (String mob : List.of("creeper", "zombie", "spider", "skeleton")) {
 			death(candidates, "easy-" + mob, "mob:" + mob, "Be killed by a " + mob);

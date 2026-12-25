@@ -61,19 +61,20 @@ class ObtainabilityTest {
 		assertEquals(TaskDifficulty.EASY, of("basic:stripped-oak-log:collect"));
 		assertEquals(TaskDifficulty.EASY, of("craft-stone-pickaxe"));
 		assertEquals(TaskDifficulty.EASY, of("craft-campfire"));
-		assertEquals(TaskDifficulty.EASY, of("craft-glass"));
-		assertEquals(TaskDifficulty.EASY, of("stone:stone:craft"));
+		assertEquals(TaskDifficulty.EASY, of("basic:cobblestone:collect"));
 		// Medium: common ores, smelted; mob drops; dyes; deepslate; villages
 		assertEquals(TaskDifficulty.MEDIUM, of("craft-copper-pickaxe"));
 		assertEquals(TaskDifficulty.MEDIUM, of("craft-iron-pickaxe"));
-		assertEquals(TaskDifficulty.MEDIUM, of("craft-iron-chestplate"));
+		assertEquals(TaskDifficulty.MEDIUM, of("craft-iron-helmet"));
 		assertEquals(TaskDifficulty.MEDIUM, of("craft-leather-boots"));
 		assertEquals(TaskDifficulty.MEDIUM, of("basic:white-wool:collect"));
 		assertEquals(TaskDifficulty.MEDIUM, of("basic:cobbled-deepslate:collect"));
 		assertEquals(TaskDifficulty.MEDIUM, of("stone:deepslate_tiles:craft"));
 		assertEquals(TaskDifficulty.MEDIUM, of("stone:stone_bricks:craft"));
+		// Anything smelted is at least Medium
+		assertEquals(TaskDifficulty.MEDIUM, of("stone:stone:craft"));
+		assertEquals(TaskDifficulty.MEDIUM, of("craft-glass"));
 		assertEquals(TaskDifficulty.MEDIUM, of("craft-straw-bed"));
-		assertEquals(TaskDifficulty.MEDIUM, of("craft-golden-pickaxe"));
 		assertEquals(TaskDifficulty.MEDIUM, of("colour:concrete-powder:red:craft"));
 		assertEquals(TaskDifficulty.MEDIUM, of("colour:wool-stairs:white:craft"));
 		// Hard: rare minerals, gold armour, hard dyes on top of other work
@@ -81,10 +82,23 @@ class ObtainabilityTest {
 		assertEquals(TaskDifficulty.HARD, of("basic:emerald:hold"));
 		assertEquals(TaskDifficulty.HARD, of("craft-diamond-sword"));
 		assertEquals(TaskDifficulty.HARD, of("craft-golden-chestplate"));
+		// Gold ore needs an iron pickaxe first; a chestplate is eight smelts or about eight cows
+		assertEquals(TaskDifficulty.HARD, of("craft-golden-pickaxe"));
+		assertEquals(TaskDifficulty.HARD, of("craft-iron-chestplate"));
+		assertEquals(TaskDifficulty.HARD, of("craft-leather-chestplate"));
+		assertEquals(TaskDifficulty.HARD, of("craft-copper-chestplate"));
+		assertEquals(TaskDifficulty.HARD, of("colour:stained-glass:red:craft"));
 		assertEquals(TaskDifficulty.HARD, of("craft-blast-furnace"));
 		assertEquals(TaskDifficulty.HARD, of("craft-compass"));
 		assertEquals(TaskDifficulty.HARD, of("colour:concrete:green:mine"));
 		assertEquals(TaskDifficulty.HARD, of("colour:glazed-terracotta:red:place"));
+	}
+
+	@Test
+	void poplarLeavesNeedShearsOnlyToHaveThem() {
+		assertEquals(TaskDifficulty.EASY, of("basic:red-poplar-leaves:mine"));
+		assertEquals(TaskDifficulty.MEDIUM, of("basic:red-poplar-leaves:collect"));
+		assertEquals(TaskDifficulty.MEDIUM, of("basic:red-poplar-leaves:place"));
 	}
 
 	@Test

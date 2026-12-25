@@ -32,6 +32,9 @@ public final class TaskRequirements {
 
 	// Dye sources. White wool comes from sheep anywhere; a coloured bed needs its dye (on the wool or the bed).
 	private static final Predicate<Holder<Biome>> CACTUS = tag(BiomeTags.IS_BADLANDS).or(keys(Biomes.DESERT));
+	/** Vines hang in jungles and swamps. */
+	private static final Predicate<Holder<Biome>> VINES = tag(BiomeTags.IS_JUNGLE)
+		.or(keys(Biomes.SWAMP, Biomes.MANGROVE_SWAMP));
 	private static final Predicate<Holder<Biome>> SQUID = tag(BiomeTags.IS_RIVER).or(tag(BiomeTags.IS_OCEAN));
 
 	/** Returns the requirement for a task id, or null if the task is possible anywhere. */
@@ -47,6 +50,9 @@ public final class TaskRequirements {
 			return dye(taskId.substring("craft-bed-".length()));
 		}
 		String subject = subject(taskId);
+		if (subject.startsWith("stone:mossy_")) {
+			return biome(VINES);
+		}
 		if (subject.startsWith("craft-wood-")) {
 			String wood = subject.substring("craft-wood-".length()).split(":")[0];
 			subject = wood + "-log";
@@ -73,15 +79,16 @@ public final class TaskRequirements {
 				"orange-poplar-leaves", "yellow-poplar-leaves", "shelf-mushroom", "red-shrub", "leaf-litter" ->
 				biome(keys(Biomes.DAPPLED_FOREST));
 			// Bamboo for scaffolding; squid for ink sacs
-			case "craft-scaffolding" -> biome(tag(BiomeTags.IS_JUNGLE));
+			case "craft-scaffolding", "climb-scaffolding" -> biome(tag(BiomeTags.IS_JUNGLE));
 			case "ink-sac" -> biome(SQUID);
 			case "spruce-log", "spruce-wood", "spruce-planks" ->
 				biome(tag(BiomeTags.IS_TAIGA).or(keys(Biomes.GROVE, Biomes.WINDSWEPT_FOREST)));
+			case "climb-vines" -> biome(VINES);
 			case "sweet-berry-damage" -> biome(tag(BiomeTags.IS_TAIGA));
 			case "birch-log", "birch-wood", "birch-planks" -> biome(keys(Biomes.FOREST, Biomes.FLOWER_FOREST,
 				Biomes.BIRCH_FOREST, Biomes.OLD_GROWTH_BIRCH_FOREST));
 			case "red-sand" -> biome(tag(BiomeTags.IS_BADLANDS));
-			case "cactus" -> biome(tag(BiomeTags.IS_BADLANDS).or(keys(Biomes.DESERT)));
+			case "cactus", "cactus-damage" -> biome(tag(BiomeTags.IS_BADLANDS).or(keys(Biomes.DESERT)));
 			case "snow-block", "throw-snowball" -> biome(keys(Biomes.SNOWY_PLAINS, Biomes.ICE_SPIKES, Biomes.SNOWY_TAIGA,
 				Biomes.GROVE, Biomes.SNOWY_SLOPES, Biomes.FROZEN_PEAKS, Biomes.JAGGED_PEAKS,
 				Biomes.SNOWY_BEACH, Biomes.FROZEN_RIVER));

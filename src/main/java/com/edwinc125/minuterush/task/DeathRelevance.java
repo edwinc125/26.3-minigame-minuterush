@@ -37,7 +37,7 @@ public final class DeathRelevance {
 		return switch (taskId) {
 			case "death-easy-fall", "fall-damage" -> FALL;
 			case "death-easy-suffocation", "death-easy-drown" -> BREATH;
-			case "death-easy-fire", "death-easy-lava", "fire-damage", "lava-damage" -> FIRE;
+			case "death-medium-fire", "death-medium-lava", "fire-damage", "lava-damage" -> FIRE;
 			case "death-medium-pricked", "cactus-damage", "sweet-berry-damage" -> PRICKED;
 			case "projectile-damage" -> PROJECTILE;
 			// The other death tasks are all "be killed by" a mob; kill tasks mean fighting one.

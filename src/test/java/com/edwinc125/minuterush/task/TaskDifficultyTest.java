@@ -38,8 +38,23 @@ class TaskDifficultyTest {
 	@Test
 	void selectionsAgreeWithTheClassifier() {
 		for (TaskFactory.Selection selection : TaskFactory.all(null)) {
-			assertEquals(TaskDifficulty.of(selection.id()), selection.difficulty(), selection.id());
+			// A collection task can be harder than its item when it asks for a lot.
+			if (selection.actionType().equals("collect")) {
+				assertTrue(selection.difficulty().ordinal() >= TaskDifficulty.of(selection.id()).ordinal(), selection.id());
+			} else {
+				assertEquals(TaskDifficulty.of(selection.id()), selection.difficulty(), selection.id());
+			}
 		}
+	}
+
+	@Test
+	void hostileMobTasksAreNeverSimpleOrEasy() {
+		for (TaskFactory.Selection selection : TaskFactory.all(null)) {
+			if (TaskTiming.needsHostiles(selection.id()) || selection.id().contains("enderman")) {
+				assertTrue(selection.difficulty().ordinal() >= TaskDifficulty.MEDIUM.ordinal(), selection.id());
+			}
+		}
+		assertEquals(TaskDifficulty.SIMPLE, TaskDifficulty.of("hit-cow"));
 	}
 
 	@Test
@@ -71,8 +86,8 @@ class TaskDifficultyTest {
 	void unavailableTiersGiveTheirShareToTheOthers() {
 		Random random = new Random(3);
 		for (int i = 0; i < 200; i++) {
-			TaskFactory.Selection selection = TaskFactory.next(null, random, java.util.Set.of(), true,
-				id -> TaskDifficulty.of(id) != TaskDifficulty.HARD, MatchDifficulty.HARD.mix());
+			TaskFactory.Selection selection = TaskFactory.nextMatching(null, random, java.util.Set.of(),
+				java.util.Set.of(), true, task -> task.difficulty() != TaskDifficulty.HARD, MatchDifficulty.HARD.mix());
 			assertTrue(selection.difficulty() != TaskDifficulty.HARD, selection.id());
 		}
 	}
