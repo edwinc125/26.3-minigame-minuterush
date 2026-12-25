@@ -2,8 +2,8 @@ package com.edwinc125.minuterush.game;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.numbers.BlankFormat;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.ServerScoreboard;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
@@ -22,11 +22,13 @@ public final class ScoreboardDisplay {
 
 	public static void refresh(MinecraftServer server, MinuteRushGame game) {
 		ServerScoreboard scoreboard = server.getScoreboard();
-		if (game.config().isRunMode() && !game.isLobby()) {
-			// Each player has their own sidebar in a Gauntlet or Time Attack (see PersonalSidebar).
+		if (!game.isLobby()) {
+			// During a match each player has their own sidebar (see PersonalSidebar); this shared one is for the lobby.
 			clear(server);
+			game.showMatchSidebars();
 			return;
 		}
+		game.hideMatchSidebars();
 		Component title = title(game.config().mode());
 		Objective objective = scoreboard.getObjective(OBJECTIVE);
 		if (objective != null && !objective.getDisplayName().equals(title)) {
@@ -37,35 +39,10 @@ public final class ScoreboardDisplay {
 		}
 		if (objective == null) {
 			objective = scoreboard.addObjective(OBJECTIVE, ObjectiveCriteria.DUMMY, title,
-				ObjectiveCriteria.RenderType.INTEGER, false, null);
+				ObjectiveCriteria.RenderType.INTEGER, false, BlankFormat.INSTANCE); // The scores only order the lines.
 			scoreboard.setDisplayObjective(DisplaySlot.SIDEBAR, objective);
 		}
-		if (game.isLobby()) {
-			refreshLobby(scoreboard, objective, game);
-			return;
-		}
-		List<ServerPlayer> listed = server.getPlayerList().getPlayers().stream()
-			.filter(player -> shouldList(game.isParticipant(player), player.isSpectator()))
-			.toList();
-		Set<String> listedNames = new HashSet<>();
-		for (ServerPlayer player : listed) {
-			listedNames.add(ScoreHolder.fromGameProfile(player.getGameProfile()).getScoreboardName());
-		}
-
-		List<String> owners = new ArrayList<>();
-		for (var entry : scoreboard.listPlayerScores(objective)) {
-			owners.add(entry.owner());
-		}
-		for (String owner : entriesToReset(owners, listedNames)) {
-			scoreboard.resetSinglePlayerScore(ScoreHolder.forNameOnly(owner), objective);
-		}
-		String task = game.taskDescription();
-		scoreboard.getOrCreatePlayerScore(ScoreHolder.forNameOnly("§bTask: " + task), objective).set(0);
-		scoreboard.getOrCreatePlayerScore(ScoreHolder.forNameOnly("§eTime: " + game.timeScore() + "s"), objective).set(0);
-		for (ServerPlayer player : listed) {
-			scoreboard.getOrCreatePlayerScore(ScoreHolder.fromGameProfile(player.getGameProfile()), objective)
-				.set(game.score(player.getUUID()));
-		}
+		refreshLobby(scoreboard, objective, game);
 	}
 
 	/** The sidebar header: just the mode's name, e.g. "MINUTE RUSH" or "GAUNTLET". */
@@ -108,19 +85,11 @@ public final class ScoreboardDisplay {
 		return entries;
 	}
 
-	/** Only match participants who are not in spectator mode get a line on the sidebar. */
-	static boolean shouldList(boolean participant, boolean spectator) {
-		return participant && !spectator;
-	}
-
-	/**
-	 * Sidebar entries to clear before redrawing: the task and time lines (always rewritten)
-	 * and any player line for someone who should no longer be listed, e.g. a new spectator.
-	 */
+	/** Sidebar entries to clear before redrawing: any line that is no longer listed, e.g. a changed setting. */
 	static List<String> entriesToReset(Collection<String> owners, Set<String> listedNames) {
 		List<String> reset = new ArrayList<>();
 		for (String owner : owners) {
-			if (owner.startsWith("§bTask:") || owner.startsWith("§eTime:") || !listedNames.contains(owner)) {
+			if (!listedNames.contains(owner)) {
 				reset.add(owner);
 			}
 		}
