@@ -5,8 +5,15 @@ import org.junit.jupiter.api.Test;
 
 class CollectProgressTest {
 	@Test
-	void requiredAmountIsAddedToTheRoundBaseline() {
-		assertEquals(4, CollectProgress.requiredTotal(3, 1));
-		assertEquals(8, CollectProgress.requiredTotal(5, 3));
+	void countsOnlyItemsOverTheBaseline() {
+		assertEquals(0, CollectProgress.gained(3, 3));
+		assertEquals(5, CollectProgress.gained(3, 8));
+	}
+
+	@Test
+	void throwingItemsAndPickingThemUpGainsNothing() {
+		int baseline = 3;
+		assertEquals(0, CollectProgress.gained(baseline, 0));
+		assertEquals(0, CollectProgress.gained(baseline, 3));
 	}
 }

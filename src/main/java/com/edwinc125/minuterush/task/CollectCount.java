@@ -12,6 +12,8 @@ import java.util.Random;
  *   <li>Medium: 2 to 16, most likely 4 (2 + negative binomial r=4, p=0.6: mean ~4.7, standard deviation ~2.1)</li>
  *   <li>Hard: 2 to 8, most likely 2 (2 + Poisson 0.6: mean 2.6, standard deviation ~0.8)</li>
  * </ul>
+ *
+ * <p>Apples are the exception: only about one oak leaf block in 200 drops one, so they ask for 1, sometimes 2.
  */
 public final class CollectCount {
 	public record Range(int min, int max) {}
@@ -26,7 +28,15 @@ public final class CollectCount {
 		};
 	}
 
-	public static int roll(Random random, TaskDifficulty difficulty) {
+	/** The amount for one collection task, by its id. */
+	public static int roll(Random random, String taskId) {
+		if (taskId.equals("basic:apple:collect")) {
+			return random.nextInt(4) == 0 ? 2 : 1;
+		}
+		return roll(random, TaskDifficulty.of(taskId));
+	}
+
+	static int roll(Random random, TaskDifficulty difficulty) {
 		Range range = range(difficulty);
 		while (true) {
 			int count = range.min() + switch (difficulty) {

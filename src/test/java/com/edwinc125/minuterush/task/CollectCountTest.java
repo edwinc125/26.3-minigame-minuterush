@@ -47,6 +47,17 @@ class CollectCountTest {
 	}
 
 	@Test
+	void applesAskForOneOrTwo() {
+		Random random = new Random(42);
+		int[] counts = new int[64];
+		for (int i = 0; i < 10_000; i++) {
+			counts[CollectCount.roll(random, "basic:apple:collect")]++;
+		}
+		assertEquals(10_000, counts[1] + counts[2]);
+		assertTrue(counts[1] > counts[2] && counts[2] > 0, "1: " + counts[1] + ", 2: " + counts[2]);
+	}
+
+	@Test
 	void easyRoundsSometimesAskForMore() {
 		int[] counts = histogram(TaskDifficulty.EASY, 50_000);
 		int sixteenOrMore = 0;
